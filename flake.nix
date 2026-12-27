@@ -2,38 +2,45 @@
   description = "Floating switcher for Zellij sessions, windows, projects and apps";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    theor-project.url = "github:theoryzhenkov/repo.nix_project";
+    nixpkgs.follows = "theor-project/nixpkgs";
     blood-nix = {
       url = "github:grisetio/blood-nix/ce933903670d402ed4b2dcd1040fa4c2501c8c09";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = {
-    self,
-    nixpkgs,
-    blood-nix,
-  }: let
-    forAllSystems = nixpkgs.lib.genAttrs (builtins.attrNames blood-nix.packages);
-  in {
-    packages = forAllSystems (system: {
-      default = blood-nix.lib.${system}.buildBloodPackage {
-        pname = "switcher";
-        version = "0.1.0";
-        src = ./.;
-        doLint = true;
-      };
-    });
+  outputs =
+    {
+      self,
+      theor-project,
+      blood-nix,
+      ...
+    }:
+    theor-project.lib.mkProject {
+      inherit self;
 
-    checks = forAllSystems (system: {
-      inherit (self.packages.${system}) default;
-    });
-
-    devShells = forAllSystems (system: {
-      default = blood-nix.lib.${system}.mkDevShell {
-        src = ./.;
-        packages = [nixpkgs.legacyPackages.${system}.just];
-      };
-    });
-  };
+      perSystem =
+        { pkgs, system }:
+        let
+          switcher = blood-nix.lib.${system}.buildBloodPackage {
+            pname = "switcher";
+            version = "0.1.0";
+            src = ./.;
+            doLint = true;
+          };
+        in
+        {
+          packages.default = switcher;
+          checks.default = switcher;
+          # blood-nix builds the whole shell, so this one replaces the shared one.
+          devShells.default = blood-nix.lib.${system}.mkDevShell {
+            src = ./.;
+            packages = [
+              pkgs.just
+              pkgs.nixfmt
+            ];
+          };
+        };
+    };
 }
