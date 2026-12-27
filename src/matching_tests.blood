@@ -84,3 +84,11 @@ test "an alias alone makes no favourite" {
     assert picked("ti", "Time Machine = backup") == picked("ti", "")
     assert picked("web", "Zen = web") == ["app Zen"]
 }
+
+test "a kind before the name picks that row alone" {
+    assert picked("", "* app TIDAL")[0] == "app TIDAL"
+    assert picked("", "* app TIDAL")[1] == "session main"
+    assert picked("tunes", "app TIDAL = tunes") == ["app TIDAL"]
+    // The line with the kind wins.
+    assert picked("", "TIDAL = t\n* app TIDAL")[0] == "app TIDAL"
+}

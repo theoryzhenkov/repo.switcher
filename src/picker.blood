@@ -186,7 +186,7 @@ pub fn Picker.draw(mut p: Picker, mut g: terminal.Grid) {
             let digit = if i == 9 { "0" } else { "${i + 1}" }
             let _ = terminal.put_str_clipped(mut g, 2, y, cols - std.num.min(cols, 2), digit, ink(terminal.ANSI_BRIGHT_BLACK, chosen))
         }
-        let favorite = known_as(p.known, row.name) is .Some(at) && p.known[at].favorite
+        let favorite = known_as(p.known, row.kind, row.name) is .Some(at) && p.known[at].favorite
         let left = 4u64
         let width = cols - std.num.min(cols, left)
         // The line holds label, name and detail: draw it grey, then the first two over it.

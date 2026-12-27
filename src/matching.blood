@@ -18,7 +18,7 @@ pub fn Row.line(r: Row, known: [Known]) -> str {
     let line = r.kind.label()
     pad_to(mut line, NAME_COLUMN)
     line.push(r.name)
-    if known_as(known, r.name) is .Some(at) && !known[at].aliases.is_empty() {
+    if known_as(known, r.kind, r.name) is .Some(at) && !known[at].aliases.is_empty() {
         line.push(" (${std.text.join(known[at].aliases, ", ")})")
     }
     if !r.detail.is_empty() {
@@ -84,7 +84,7 @@ priv const NOT_FAVORITE: u64 = std.u64.MAX
 /// with it, then fuzzy matches by score. The list's own order settles ties, which puts sessions
 /// before windows, projects and apps. `lines` holds `Row.line` of each row.
 pub fn search(mut m: fuzzy.Matcher, query: str, rows: [Row], lines: [str], known: Vec<Known>) -> Vec<Hit> {
-    let place = [known_as(known, r.name) ?? UNKNOWN for r in rows]
+    let place = [known_as(known, r.kind, r.name) ?? UNKNOWN for r in rows]
     let favorite = [if at != UNKNOWN && known[at].favorite { at } else { NOT_FAVORITE } for at in place]
     let folded = fold(query.trim())
     if folded.is_empty() { return unfiltered(favorite) }
