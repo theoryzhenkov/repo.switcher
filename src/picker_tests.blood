@@ -106,7 +106,7 @@ test "option and a number go to that result, and 0 is the tenth" {
     assert shown(u.grid, 11) == "    window   w"
 }
 
-test "favourites are yellow, and aliases show" {
+test "favourites are red, and aliases show" {
     let p = sample()
     let rows = p.rows.clone()
     p.set_rows(move rows, parse_known("* Zen\nTIDAL = music"))
@@ -115,7 +115,7 @@ test "favourites are yellow, and aliases show" {
     p.draw(mut u.grid)
     assert shown(u.grid, 1) == "› 1 app      Zen"
     assert shown(u.grid, 3) == "  3 window   TIDAL (music)            S  Song"
-    let yellow = terminal.ansi(terminal.ANSI_YELLOW)
-    assert terminal.cell_style(u.grid, 13, 1).fg == yellow
-    assert terminal.cell_style(u.grid, 13, 3).fg != yellow
+    let red = terminal.ansi(terminal.ANSI_RED)
+    assert terminal.cell_style(u.grid, 13, 1).fg == red
+    assert terminal.cell_style(u.grid, 13, 3).fg != red
 }
