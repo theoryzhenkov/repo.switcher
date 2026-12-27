@@ -1,0 +1,142 @@
+/// Everything the switcher reads from the machine, and everything it does to it.
+namespace switcher
+
+bundle Machine = { std.sys.Env, std.sys.Fs, std.sys.Unix, std.sys.Process, std.os.Libc }
+
+/// Asks Ghostty to toggle its quick terminal for each line it reads. Kept running because
+/// starting osascript takes 100 ms. It ends when its input closes, which our exit does.
+priv const HIDER: str = r#"
+ObjC.import("Foundation")
+const ghostty = Application("Ghostty")
+const input = $.NSFileHandle.fileHandleWithStandardInput
+while (input.availableData.length > 0) {
+  try { ghostty.performAction("toggle_quick_terminal", { on: ghostty.terminals[0] }) } catch (e) {}
+}
+"#
+
+/// `start.sh` reads the variable. Setting a command here instead would make Ghostty keep the
+/// window open after Zellij ends.
+priv const OPEN_SESSION: str = r#"
+on run {session, dir}
+  tell application "Ghostty"
+    set cfg to new surface configuration
+    set initial working directory of cfg to dir
+    set environment variables of cfg to {"SWITCHER_SESSION=" & session}
+    new window with configuration cfg
+    activate
+  end tell
+end run
+"#
+
+priv fn options(stdin: std.sys.StdinMode, move stdout: std.sys.Stream) -> std.sys.SpawnOptions {
+    std.sys.SpawnOptions { stdin, stdout, stderr: .Null, own_group: false, reset_sigpipe: true }
+}
+
+priv fn command(argv: [str]) -> std.sys.Command {
+    let cmd = std.sys.command(argv[0])
+    for i in 1..argv.len() { std.sys.arg(mut cmd, argv[i]) }
+    cmd
+}
+
+pub fn start_hider() -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
+    std.sys.spawn_io(command(["osascript", "-l", "JavaScript", "-e", HIDER]), options(.Pipe, move .Null))?
+}
+
+pub fn home() -> str needs { std.sys.Env } { std.sys.Env.var("HOME") ?? "" }
+
+/// Names in `dir`, or none if it can't be read.
+priv fn names(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => [] }
+    [e.name.clone() for e in entries if !e.hidden]
+}
+
+/// `prj.*` directly in `~/local`, or one folder down.
+priv fn projects(home: str) -> Vec<str> needs { std.sys.Fs } {
+    let top: Vec<str> = []
+    let nested: Vec<str> = []
+    let root = "$home/local"
+    for name in names(root) {
+        if name.starts_with("prj.") {
+            top.push("$root/$name")
+        } else {
+            for inner in names("$root/$name") {
+                if inner.starts_with("prj.") { nested.push("$root/$name/$inner") }
+            }
+        }
+    }
+    top.append_move(move nested)
+    top
+}
+
+/// Apps in the usual folders, or one folder down.
+priv fn apps(home: str) -> Vec<str> needs { std.sys.Fs } {
+    let found: Vec<str> = []
+    for root in ["/Applications", "$home/Applications", "/System/Applications"] {
+        for name in names(root) {
+            if name.ends_with(".app") {
+                found.push("$root/$name")
+            } else {
+                for inner in names("$root/$name") {
+                    if inner.ends_with(".app") { found.push("$root/$name/$inner") }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The list as things are now. Zellij and AeroSpace answer at the same time.
+pub fn load(home: str) -> Vec<Row> needs { Machine } fails { Trouble } {
+    let zellij = try {
+        std.sys.spawn_io(command(["zellij", "list-sessions", "--no-formatting"]), options(.Null, move .Capture))?
+    } catch { std.sys.IoError { .. } => fail Trouble { why: "Can't run zellij" } }
+    let windows = try aerospace(["list-windows", "--all", "--format", WINDOW_FORMAT])
+    let project_paths = projects(home)
+    let app_paths = apps(home)
+    // Zellij exits 1 when there are no sessions, and then prints none to stdout.
+    let sessions = try { std.sys.IoChild.close(move zellij)?.stdout } catch {
+        std.sys.IoError { .. } => fail Trouble { why: "Can't read Zellij's sessions" },
+    }
+    build_rows(parse_windows(windows?), parse_sessions(sessions), project_paths, app_paths, home)
+}
+
+priv fn run(argv: [str]) needs { std.sys.Process } fails { Trouble } {
+    try { let _ = std.sys.Process.run(command(argv))? } catch {
+        std.sys.Nonzero { output, .. } => fail Trouble { why: output.stderr.trim() },
+        std.sys.IoError { .. } => fail Trouble { why: "Can't run ${argv[0]}" },
+    }
+}
+
+pub fn hide(mut hider: std.sys.IoChild) fails { Trouble } {
+    try { hider.write_all(b"\n")? } catch {
+        std.sys.IoError { .. } => fail Trouble { why: "Can't reach Ghostty to hide" },
+    }
+}
+
+/// Focusing another window hides the picker by itself, and is quicker than `hide`. AeroSpace
+/// does nothing for the window it already has focused, the one underneath.
+priv fn go_to(id: str, mut hider: std.sys.IoChild) needs { Machine } fails { Trouble } {
+    // Fails when nothing is focused, as on an empty workspace.
+    let focused = aerospace(["list-windows", "--focused", "--format", "%{window-id}"]) ?? ""
+    if focused == id {
+        hide(mut hider)?
+    } else {
+        let _ = aerospace(["focus", "--window-id", id.clone()])?
+    }
+}
+
+pub fn perform(act: Act, mut hider: std.sys.IoChild) needs { Machine } fails { Trouble } {
+    match act {
+        .Nothing => {},
+        .Focus { id } => go_to(id, mut hider)?,
+        .BringHere { id } => {
+            let here = aerospace(["list-workspaces", "--focused"])?
+            let _ = aerospace(["move-node-to-workspace", "--window-id", id.clone(), here])?
+            go_to(id, mut hider)?
+        },
+        .Close { id } => { let _ = aerospace(["close", "--window-id", id.clone()])? },
+        .OpenSession { name, dir } => run(["osascript", "-e", OPEN_SESSION, name.clone(), dir.clone()])?,
+        .Launch { path } => run(["open", path.clone()])?,
+        .Refuse { why } => fail Trouble { why: why.clone() },
+    }
+}

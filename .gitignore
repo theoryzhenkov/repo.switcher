@@ -1,0 +1,6 @@
+.blood/
+.direnv/
+result
+result-*
+/switcher
+__pycache__/

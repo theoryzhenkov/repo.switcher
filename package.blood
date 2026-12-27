@@ -1,0 +1,15 @@
+/// A floating switcher for Zellij sessions, windows, projects and apps on macOS.
+Package {
+    name: "switcher"
+    version: "0.1.0"
+    entry: "switcher.main"
+    toolchain: "0.0.25"
+    caps: [.Env, .Fs, .Net, .Process, .Stdio, .Tty, .Clock, .Scheduler]
+    deps: [
+        Dep { name: "fuzzy", source: .Blood, caps: [] }
+        Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood, caps: [] }
+    ]
+    // No C of its own: `std.os.Libc`, which the terminal needs, counts as FFI.
+    ffi: Ffi {}
+}

@@ -1,0 +1,74 @@
+/// Talks to AeroSpace over the socket its own command uses, which skips starting that command.
+///
+/// The protocol isn't public yet (https://github.com/nikitabobko/AeroSpace/issues/1513), so
+/// whenever the socket doesn't answer as expected, the command runs instead.
+namespace switcher
+
+priv const REPLY_LIMIT_NS: u64 = 2_000_000_000
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Request {
+    pub args: Vec<str>,
+    pub stdin: str = "",
+    /// Sent as `null`: a request without them gets a complaint back.
+    pub window_id: Option<u64> = Option<u64>.None,
+    pub workspace: Option<str> = Option<str>.None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Reply { pub exit_code: i64, pub stdout: str, pub stderr: str }
+
+/// What went wrong, in words for the user.
+@derive(Eq, Show)
+pub struct Trouble { pub why: str }
+
+priv fn socket_path() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("SWITCHER_AEROSPACE_SOCKET") is .Some(path) { return path.clone() }
+    let user = std.sys.Env.var("USER") ?? ""
+    "/tmp/bobko.aerospace-$user.sock"
+}
+
+/// `None` when the socket is no use and the command should be tried.
+priv fn ask_socket(args: [str]) -> Option<Reply> needs { std.sys.Env, std.sys.Fs, std.sys.Unix, std.os.Libc } {
+    let request = std.json.encode(Request { args: args.to_vec() })
+    let answer = std.bytes.Bytes.new()
+    try {
+        let fd = std.sys.Unix.connect(socket_path())?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, std.bytes.of_str(request))?
+        // Replies have no length or end mark: one is whole once it parses.
+        while true {
+            let n = std.sys.read_fd_within(fd.borrow().raw_fd(), "aerospace", mut answer, REPLY_LIMIT_NS, false)?
+            if n == 0 { return .None }
+            let text = answer.to_str() ?? ""
+            if text.is_empty() { continue }
+            let decoded = try std.json.decode<Reply>(text)
+            if decoded is .Ok(reply) { return .Some(reply.clone()) }
+        }
+        .None
+    } catch { std.sys.IoError { .. } => .None }
+}
+
+priv fn ask_command(args: [str]) -> Reply needs { std.sys.Process } {
+    let cmd = std.sys.command("aerospace")
+    for a in args { std.sys.arg(mut cmd, a) }
+    try {
+        let out = std.sys.Process.run(cmd)?
+        Reply { exit_code: 0, stdout: out.stdout.clone(), stderr: "" }
+    } catch {
+        std.sys.Nonzero { output, .. } => Reply { exit_code: 1, stdout: "", stderr: output.stderr.clone() },
+        std.sys.IoError { .. } => Reply { exit_code: 1, stdout: "", stderr: "AeroSpace isn't running" },
+    }
+}
+
+/// Runs an AeroSpace command and returns what it prints.
+pub fn aerospace(args: [str]) -> str
+    needs { std.sys.Env, std.sys.Fs, std.sys.Unix, std.sys.Process, std.os.Libc }
+    fails { Trouble }
+{
+    let reply = ask_socket(args) ?? ask_command(args)
+    if reply.exit_code != 0 { fail Trouble { why: "AeroSpace: ${reply.stderr.trim()}" } }
+    reply.stdout.trim()
+}

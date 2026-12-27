@@ -1,0 +1,202 @@
+/// The picker's state, what keys do to it, and how it is drawn. The system stays outside.
+namespace switcher
+
+pub struct Picker {
+    pub query: str = "",
+    pub rows: Vec<Row> = [],
+    pub hits: Vec<Hit> = [],
+    /// Index into `hits`.
+    pub selected: u64 = 0,
+    /// The first hit on screen.
+    pub top: u64 = 0,
+    pub message: str = "",
+    /// Goes up with each change, so an unchanged frame isn't sent.
+    pub rev: u64 = 0,
+    priv lines: Vec<str> = [],
+    priv matcher: fuzzy.Matcher,
+}
+
+/// What the caller has to do about an event.
+@derive(Eq, Show)
+pub enum Want { Nothing, Reload, Hide, Quit, Do { act: Act, verb: Verb } }
+
+pub fn Picker.new() -> Picker { Picker { matcher: fuzzy.Matcher.new(.Smart) } }
+
+priv fn Picker.filter(mut p: Picker) {
+    p.hits = search(mut p.matcher, p.query, p.lines)
+    p.selected = 0
+    p.top = 0
+    p.rev += 1
+}
+
+pub fn Picker.set_rows(mut p: Picker, move rows: Vec<Row>) {
+    let selected = p.selected
+    p.lines = [r.line() for r in rows]
+    p.rows = move rows
+    p.filter()
+    p.selected = std.num.min(selected, p.last())
+}
+
+pub fn Picker.set_query(mut p: Picker, move query: str) {
+    p.query = move query
+    p.message = ""
+    p.filter()
+}
+
+pub fn Picker.say(mut p: Picker, message: str) {
+    p.message = message.clone()
+    p.rev += 1
+}
+
+priv fn Picker.last(p: Picker) -> u64 { if p.hits.is_empty() { 0 } else { p.hits.len() - 1 } }
+
+pub fn Picker.current(p: Picker) -> Option<view Row> {
+    if p.selected < p.hits.len() { p.rows.get_view(p.hits[p.selected].row) } else { .None }
+}
+
+priv fn Picker.move_by(mut p: Picker, by: i64) {
+    let at = std.num.clamp(p.selected.to_i64() + by, 0, p.last().to_i64())
+    p.selected = at.to_u64()
+    p.rev += 1
+}
+
+/// `query` without its last character.
+priv fn chop(query: str) -> str {
+    if query.is_empty() { return "" }
+    let end = query.floor_char_boundary(query.len() - 1)
+    query[0..end].clone()
+}
+
+/// `query` without its last word and the spaces after it.
+priv fn chop_word(query: str) -> str {
+    let rest = query.trim_end()
+    while !rest.is_empty() && !rest.ends_with(" ") { rest = chop(rest) }
+    rest
+}
+
+/// Private-use codes are how the decoder names keys that type nothing.
+priv fn is_text(code: u32) -> bool { code >= 32 && code != 127 && (code < 57344 || code > 63743) }
+
+pub fn Picker.key(mut p: Picker, code: u32, mods: u8, page: u64, home: str) -> Want {
+    let step = std.num.max(page, 1).to_i64()
+    if (mods & terminal.MOD_CTRL) != 0 {
+        let verb: Option<Verb> = match code {
+            'n' => .Some(.NewSession),
+            'o' => .Some(.BringHere),
+            'x' => .Some(.Close),
+            _ => .None,
+        }
+        if verb is .Some(v) { return .Do { act: plan(v, p.current(), p.query, home), verb: v } }
+        match code {
+            'c' => return .Quit,
+            'u' => p.set_query(""),
+            'w' => p.set_query(chop_word(p.query)),
+            'h' => p.set_query(chop(p.query)),
+            'j' => p.move_by(1),
+            'k' | 'p' => p.move_by(-1),
+            _ => {},
+        }
+        return .Nothing
+    }
+    if code == terminal.KEY_ESCAPE { return .Hide }
+    if code == terminal.KEY_ENTER {
+        return .Do { act: plan(.Go, p.current(), p.query, home), verb: .Go }
+    }
+    if code == terminal.KEY_BACKSPACE {
+        let shorter = if (mods & terminal.MOD_ALT) != 0 { chop_word(p.query) } else { chop(p.query) }
+        p.set_query(move shorter)
+    } else if code == terminal.KEY_UP {
+        p.move_by(-1)
+    } else if code == terminal.KEY_DOWN {
+        p.move_by(1)
+    } else if code == terminal.KEY_PAGE_UP {
+        p.move_by(-step)
+    } else if code == terminal.KEY_PAGE_DOWN {
+        p.move_by(step)
+    } else if (mods & (terminal.MOD_ALT | terminal.MOD_SUPER)) == 0 && is_text(code) {
+        let query = p.query.clone()
+        std.text.push_scalar(mut query, code)
+        p.set_query(move query)
+    }
+    .Nothing
+}
+
+/// The first line of what was pasted joins the query.
+pub fn Picker.paste(mut p: Picker, text: str) {
+    let lines = text.lines()
+    if lines.is_empty() { return }
+    let query = p.query.clone()
+    query.push(terminal.sanitize(lines[0]))
+    p.set_query(move query)
+}
+
+priv const PROMPT: str = "› "
+priv const HELP: str = "enter go   ^o bring here   ^x close window   ^n new session named as typed"
+
+priv fn ink(color: u8, bold: bool) -> terminal.Style {
+    let attr = if bold { terminal.ATTR_BOLD } else { terminal.ATTR_NONE }
+    terminal.style_full(terminal.ansi(color), .Default, attr)
+}
+
+priv fn Kind.color(k: Kind) -> u8 {
+    match k {
+        .Session => terminal.ANSI_GREEN,
+        .Window => terminal.ANSI_BLUE,
+        .Project => terminal.ANSI_YELLOW,
+        .App => terminal.ANSI_MAGENTA,
+    }
+}
+
+/// How many rows of the list fit: all but the prompt, and the footer with a blank line above.
+pub fn list_height(rows: u64) -> u64 { if rows > 3 { rows - 3 } else { 0 } }
+
+pub fn Picker.draw(mut p: Picker, mut g: terminal.Grid) {
+    terminal.clear(mut g)
+    let cols = g.cols
+    let after = terminal.put_str(mut g, 0, 0, PROMPT, ink(terminal.ANSI_GREEN, true))
+    let cursor = terminal.put_str_clipped(mut g, after, 0, cols - std.num.min(cols, after + 1), p.query, terminal.default_style())
+    terminal.set_cursor(mut g, cursor, 0, true)
+
+    let height = list_height(g.rows)
+    if height == 0 { return }
+    if p.selected < p.top { p.top = p.selected }
+    if p.selected >= p.top + height { p.top = p.selected + 1 - height }
+    let end = std.num.min(p.top + height, p.hits.len())
+    for i in p.top..end {
+        let hit = p.hits[i]
+        let row = p.rows[hit.row]
+        let line = p.lines[hit.row]
+        let y = 1 + i - p.top
+        let chosen = i == p.selected
+        if chosen { let _ = terminal.put_str(mut g, 0, y, PROMPT, ink(terminal.ANSI_GREEN, true)) }
+        let left = 2u64
+        let width = cols - std.num.min(cols, left)
+        // The line holds label, name and detail: draw it grey, then the first two over it.
+        let attr = if chosen { terminal.ATTR_BOLD } else { terminal.ATTR_NONE }
+        let label_end = row.kind.label().len()
+        let name_at = line.find_from(row.name, label_end) ?? label_end
+        let name_end = std.num.min(name_at + row.name.len(), line.len())
+        let _ = terminal.put_str_fit(mut g, left, y, width, line, ink(terminal.ANSI_BRIGHT_BLACK, false), .Right)
+        part(mut g, left, y, width, line, 0, label_end, ink(row.kind.color(), chosen))
+        part(mut g, left, y, width, line, name_at, name_end, terminal.style_full(.Default, .Default, attr))
+        for at in hit.marks {
+            let next = std.num.min(at + 1, line.len())
+            if line.is_char_boundary(at) && line.is_char_boundary(next) {
+                part(mut g, left, y, width, line, at, next, ink(terminal.ANSI_CYAN, true))
+            }
+        }
+    }
+    let foot = g.rows - 1
+    if p.message.is_empty() {
+        let _ = terminal.put_str_fit(mut g, 2, foot, cols - std.num.min(cols, 2), HELP, ink(terminal.ANSI_BRIGHT_BLACK, false), .Right)
+    } else {
+        let _ = terminal.put_str_fit(mut g, 2, foot, cols - std.num.min(cols, 2), p.message, ink(terminal.ANSI_RED, true), .Right)
+    }
+}
+
+/// Redraws `line[from..to]` where it stands in the line, within `width`.
+priv fn part(mut g: terminal.Grid, left: u64, y: u64, width: u64, line: str, from: u64, to: u64, style: terminal.Style) {
+    let before = line[0..from].str_width()
+    if before >= width { return }
+    let _ = terminal.put_str_range(mut g, left + before, y, width - before, line, from, to, style)
+}

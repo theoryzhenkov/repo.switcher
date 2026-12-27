@@ -1,0 +1,49 @@
+{
+  "nodes": {
+    "blood-nix": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798364037,
+        "narHash": "sha256-t3n9tYW7bHJ3ZwA9OkbWI+EG/zG1sIAizRPB30V/Keo=",
+        "owner": "grisetio",
+        "repo": "blood-nix",
+        "rev": "ce933903670d402ed4b2dcd1040fa4c2501c8c09",
+        "type": "github"
+      },
+      "original": {
+        "owner": "grisetio",
+        "repo": "blood-nix",
+        "rev": "ce933903670d402ed4b2dcd1040fa4c2501c8c09",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1798271609,
+        "narHash": "sha256-RyqXT19cGiIB62mtaHsO+FqelbvC+LbF0q211xQyCxY=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "08188e72276848880a783b2a36619fe3766f3173",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "blood-nix": "blood-nix",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

@@ -1,0 +1,42 @@
+namespace switcher
+
+priv fn window(id: str, bundle: str, app: str, title: str) -> Window {
+    Window { id: id.clone(), bundle: bundle.clone(), app: app.clone(), workspace: "E", title: title.clone() }
+}
+
+test "windows keep tabs in titles and skip short lines" {
+    let got = parse_windows("7\tapp.zen\tZen\tW\ta\tb\n\nbroken\n8\tx\tX\tE\t\n")
+    assert got.len() == 2
+    assert got[0].title == "a b"
+    assert got[1].title == ""
+}
+
+test "session names may hold spaces and brackets" {
+    let got = parse_sessions("main [Created 1h ago] \na + b [Created 2s ago] (EXITED - attach to resurrect)\nzz \"q\" $$x [Created 1s ago] (current)\nNo active zellij sessions found.\n")
+    assert got.len() == 3
+    assert got[0] == Session { name: "main", exited: false }
+    assert got[1] == Session { name: "a + b", exited: true }
+}
+
+test "a session takes its window, wherever the title is at" {
+    let windows = [
+        window("1", GHOSTTY, "Ghostty", "dx | pi - local"),
+        window("2", GHOSTTY, "Ghostty", "relay"),
+        window("3", GHOSTTY, "Ghostty", TITLE),
+        window("4", "app.zen", "Zen", "infra | not a terminal"),
+        window("5", GHOSTTY, "Ghostty", "dx | second window"),
+    ]
+    let sessions = parse_sessions("dx [Created 1h ago]\nrelay [Created 1h ago]\ninfra [Created 1h ago]\nold [Created 1h ago] (EXITED - x)")
+    let rows = build_rows(windows, sessions, ["/h/local/infra/prj.relay", "/h/local/prj.poe2"], ["/Applications/Zen.app"], "/h")
+    let got = ["${r.kind.label()} ${r.id} ${r.name} (${r.detail})" for r in rows]
+    assert got == [
+        "session 1 dx (open)",
+        "session 2 relay (open)",
+        "session  infra (detached)",
+        "session  old (stopped)",
+        "window 4 Zen (E  infra | not a terminal)",
+        "window 5 Ghostty (E  dx | second window)",
+        "project /h/local/prj.poe2 poe2 (~/local/prj.poe2)",
+        "app /Applications/Zen.app Zen ()",
+    ]
+}

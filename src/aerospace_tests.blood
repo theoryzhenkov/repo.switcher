@@ -1,0 +1,15 @@
+namespace switcher
+
+test "requests carry the fields AeroSpace asks for" {
+    assert std.json.encode(Request { args: ["focus", "a\"b"] })
+        == "{\"args\":[\"focus\",\"a\\\"b\"],\"stdin\":\"\",\"windowId\":null,\"workspace\":null}"
+}
+
+test "replies may grow fields, and half a reply is none" {
+    let text = "{\"exitCode\":1,\"stdout\":\"\",\"stderr\":\"no\",\"serverVersionAndHash\":\"0.20 x\"}"
+    let reply = std.json.decode<Reply>(text)?
+    assert reply.exit_code == 1
+    assert reply.stderr == "no"
+    let half = try std.json.decode<Reply>(text[0..20])
+    assert half.is_err()
+}

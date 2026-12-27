@@ -1,0 +1,86 @@
+/// The program: a loop between the terminal, the picker and the machine.
+///
+/// It keeps running while hidden, so it opens at once. Ghostty hides a quick terminal that loses
+/// focus and shows it on the shortcut, and says so with focus events: the list is read again each
+/// time the picker appears, and typing only filters what is already here.
+namespace switcher
+
+/// AeroSpace answers before the closed window is gone.
+priv const CLOSE_SETTLES_NS: u64 = 300_000_000
+
+priv fn reload(mut p: Picker, home: str) needs { Machine } {
+    try { p.set_rows(load(home)?) } catch { Trouble { why } => p.say(why) }
+}
+
+priv fn session(mut h: terminal.Host, mut hider: std.sys.IoChild)
+    needs { Machine, terminal.HostSys, std.os.ExitCleanup }
+{
+    let home = home()
+    let size = h.size()
+    let look = terminal.Look { theme: ui.tokens.Theme.Dark, depth: .C16 }
+    let screen = terminal.Screen.new(look, size.ws_col, size.ws_row)
+    let p = Picker.new()
+    let input: [u8; 4096] = [0; 4096]
+    // Zero is never; one is already past.
+    let reload_at = 1u64
+    let _ = h.write(std.bytes.of_str("\u{1b}]2;$TITLE\u{7}"))
+    while true {
+        if screen.stale(p.rev) {
+            p.draw(mut screen.grid)
+            let bytes = screen.present(p.rev)
+            if !h.show(mut screen, bytes) { return }
+        } else if !h.show(mut screen, 0) {
+            return
+        }
+        if reload_at != 0 && h.now() >= reload_at {
+            reload_at = 0
+            reload(mut p, home)
+            continue
+        }
+        let n = h.read(screen.wait_deadline(reload_at), mut input)
+        if n < 0 { return }
+        screen.keys_from_host(h)
+        while true {
+            let event = screen.read_event(input[0..n.to_u64()])
+            let want: Want = match event {
+                .None => break,
+                .Key { code, mods, kind, .. } => if kind == terminal.KEY_RELEASE {
+                    .Nothing
+                } else {
+                    p.key(code, mods, list_height(screen.rows.to_u64()), home)
+                },
+                .Paste { span } => {
+                    p.paste(screen.rx.view_of()[span.off.to_u64()..span.off.to_u64() + span.len.to_u64()].to_vec().to_str() ?? "")
+                    .Nothing
+                },
+                // Hidden: start afresh next time.
+                .Focus { gained } => if gained { .Reload } else { p.set_query(""); .Nothing },
+                _ => .Nothing,
+            }
+            match want {
+                .Nothing => {},
+                .Quit => return,
+                .Reload => { reload_at = 1 },
+                .Hide => try { hide(mut hider)? } catch { Trouble { why } => p.say(why) },
+                .Do { act, verb } => {
+                    try { perform(act, mut hider)? } catch { Trouble { why } => p.say(why) }
+                    if verb is .Close { reload_at = h.now() + CLOSE_SETTLES_NS }
+                },
+            }
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, terminal.HostSys, std.os.ExitCleanup } {
+        let hider = try { start_hider()? } catch {
+            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("switcher: can't run osascript"); return 1 },
+        }
+        let h = terminal.Host.open_options(terminal.HostOptions { mouse: false })
+        let is_tty = h.is_tty()
+        if is_tty { session(mut h, mut hider) }
+        let _ = h.close()
+        std.sys.IoChild.abort(move hider)
+        if is_tty { 0 } else { std.sys.Stdio.eprintln("switcher: needs a terminal"); 1 }
+    }
+}

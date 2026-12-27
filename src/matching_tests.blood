@@ -1,0 +1,43 @@
+namespace switcher
+
+priv fn row(kind: Kind, name: str, detail: str) -> Row {
+    Row { kind, id: "1", name: name.clone(), detail: detail.clone() }
+}
+
+priv fn found(query: str) -> Vec<str> {
+    let rows = [
+        row(.Session, "relay", "open"),
+        row(.Session, "special + playbook", "open"),
+        row(.Window, "MailMate", "X  repo.relay is listed on M8ven"),
+        row(.Window, "TIDAL", "S  Invincible"),
+        row(.Project, "special", "~/local/special/prj.special"),
+        row(.App, "Calculator", ""),
+        row(.App, "Calendar", ""),
+    ]
+    let lines = [r.line() for r in rows]
+    let m = fuzzy.Matcher.new(.Smart)
+    [rows[h.row].name.clone() for h in search(mut m, query, lines)]
+}
+
+test "an empty query keeps the order" { assert found("  ").len() == 7 }
+
+test "a session comes before what merely mentions it" {
+    assert found("relay")[0] == "relay"
+    assert found("tidal") == ["TIDAL"]
+    assert found("zzzz").is_empty()
+}
+
+test "a kind narrows the list" {
+    assert found("project spec")[0] == "special"
+    assert found("app calcu")[0] == "Calculator"
+}
+
+test "marks fall inside the line, also after wide characters" {
+    let lines = [row(.Window, "日本 Zen", "W  x").line()]
+    let m = fuzzy.Matcher.new(.Smart)
+    let hits = search(mut m, "zen", lines)
+    assert hits.len() == 1
+    let marks = hits[0].marks.clone()
+    assert marks.len() == 3
+    assert lines[0][marks[0]..marks[2] + 1] == "Zen"
+}

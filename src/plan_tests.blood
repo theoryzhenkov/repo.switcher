@@ -1,0 +1,30 @@
+namespace switcher
+
+priv fn at(kind: Kind, id: str) -> Row { Row { kind, id: id.clone(), name: "n", detail: "" } }
+
+test "go" {
+    let open = at(.Session, "5")
+    assert plan(.Go, .Some(open), "", "/h") == .Focus { id: "5" }
+    let detached = at(.Session, "")
+    assert plan(.Go, .Some(detached), "", "/h") == .OpenSession { name: "n", dir: "/h" }
+    let project = at(.Project, "/h/local/prj.n")
+    assert plan(.Go, .Some(project), "", "/h") == .OpenSession { name: "n", dir: "/h/local/prj.n" }
+    let app = at(.App, "/A.app")
+    assert plan(.Go, .Some(app), "", "/h") == .Launch { path: "/A.app" }
+    assert plan(.Go, .None, "typed", "/h") == .Nothing
+}
+
+test "closing never reaches a session without a window, a project or an app" {
+    let detached = at(.Session, "")
+    let project = at(.Project, "/p")
+    let app = at(.App, "/A.app")
+    assert plan(.Close, .Some(detached), "", "/h") == .Nothing
+    assert plan(.Close, .Some(project), "", "/h") == .Nothing
+    assert plan(.Close, .Some(app), "", "/h") == .Nothing
+}
+
+test "a new session needs a name that Zellij takes" {
+    assert plan(.NewSession, .None, " my plan ", "/h") == .OpenSession { name: "my plan", dir: "/h/local" }
+    assert plan(.NewSession, .None, "  ", "/h") == .Nothing
+    assert plan(.NewSession, .None, "-x", "/h") is .Refuse { .. }
+}

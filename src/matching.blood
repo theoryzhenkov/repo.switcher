@@ -1,0 +1,51 @@
+/// Which rows a query keeps, and in what order.
+namespace switcher
+
+/// A kept row: its index in the list, and the bytes of `Row.line` to highlight.
+@derive(Eq, Show)
+pub struct Hit { pub row: u64, pub marks: Vec<u64> }
+
+priv const NAME_COLUMN: u64 = 9
+priv const DETAIL_COLUMN: u64 = 34
+
+priv fn pad_to(mut line: str, column: u64) {
+    line.push(" ")
+    while line.str_width() < column { line.push(" ") }
+}
+
+/// The row as it is shown and searched.
+pub fn Row.line(r: Row) -> str {
+    let line = r.kind.label()
+    pad_to(mut line, NAME_COLUMN)
+    line.push(r.name)
+    if !r.detail.is_empty() {
+        pad_to(mut line, DETAIL_COLUMN)
+        line.push(r.detail)
+    }
+    line
+}
+
+/// Best first. Equal scores keep the list's order, which puts sessions before windows, projects
+/// and apps; an empty query keeps everything as it is.
+pub fn search(mut m: fuzzy.Matcher, query: str, lines: [str]) -> Vec<Hit> {
+    if query.trim().is_empty() {
+        return [Hit { row: i, marks: [] } for i in 0..lines.len()]
+    }
+    let ranked = m.rank_lines(query, lines, 0, .Fuzzy)
+    ranked.sort_by { a, b =>
+        if a.score == b.score { a.index.cmp(b.index) } else { b.score.cmp(a.score) }
+    }
+    let terms = fuzzy.parse_terms(query, .Fuzzy)
+    let hits: Vec<Hit> = []
+    for r in ranked {
+        let marks: Vec<u64> = []
+        for t in terms {
+            if t.negate { continue }
+            if m.match_indices(t.text, lines[r.index]) is .Some(found) {
+                for at in found.positions { marks.push(at) }
+            }
+        }
+        hits.push(Hit { row: r.index, marks })
+    }
+    hits
+}

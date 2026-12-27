@@ -1,0 +1,132 @@
+/// What the switcher lists, and how it is built from what AeroSpace, Zellij and the disk say.
+/// Nothing here touches the system.
+namespace switcher
+
+/// The picker names its own window, to leave it out of the list.
+pub const TITLE: str = "ghostty-switcher"
+pub const GHOSTTY: str = "com.mitchellh.ghostty"
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Session, Window, Project, App }
+
+pub fn Kind.label(k: Kind) -> str {
+    match k {
+        .Session => "session",
+        .Window => "window",
+        .Project => "project",
+        .App => "app",
+    }
+}
+
+/// `id` is a window id for sessions and windows, and a path for projects and apps. It is empty
+/// for a session that no window shows.
+@derive(Eq, Show)
+pub struct Row { pub kind: Kind, pub id: str, pub name: str, pub detail: str }
+
+@derive(Eq, Show)
+pub struct Window { pub id: str, pub bundle: str, pub app: str, pub workspace: str, pub title: str }
+
+@derive(Eq, Show)
+pub struct Session { pub name: str, pub exited: bool }
+
+/// The columns `parse_windows` reads, as `aerospace list-windows` takes them.
+pub const WINDOW_FORMAT: str = "%{window-id}%{tab}%{app-bundle-id}%{tab}%{app-name}%{tab}%{workspace}%{tab}%{window-title}"
+
+pub fn parse_windows(text: str) -> Vec<Window> {
+    let windows: Vec<Window> = []
+    for line in text.lines() {
+        let cells = line.split("\t")
+        if cells.len() < 5 { continue }
+        // A title may hold tabs itself.
+        let title = std.text.join(cells.slice(4, cells.len()), " ")
+        windows.push(Window {
+            id: cells[0].clone(),
+            bundle: cells[1].clone(),
+            app: cells[2].clone(),
+            workspace: cells[3].clone(),
+            title,
+        })
+    }
+    windows
+}
+
+/// Reads lines of `<name> [Created 1h ago] (EXITED - attach to resurrect)`. Names can hold spaces.
+pub fn parse_sessions(text: str) -> Vec<Session> {
+    let sessions: Vec<Session> = []
+    for line in text.lines() {
+        let end = line.find(" [Created ") ?? 0
+        if end == 0 { continue }
+        sessions.push(Session { name: line[0..end].clone(), exited: line.contains("(EXITED") })
+    }
+    sessions
+}
+
+/// The session a Ghostty window shows: Zellij titles it `<session> | <pane>`, and `start.sh`
+/// titles it `<session>` until Zellij does.
+priv fn titled_session(title: str) -> str {
+    let end = title.find(" | ") ?? title.len()
+    title[0..end].clone()
+}
+
+/// Sessions first, then the windows that show none, then projects without a session, then apps.
+/// `projects` and `apps` are paths, and `home` shortens them.
+pub fn build_rows(
+    windows: [Window],
+    sessions: [Session],
+    projects: [str],
+    apps: [str],
+    home: str,
+) -> Vec<Row> {
+    let rows: Vec<Row> = []
+    let shown: Set<str> = Set.new<str>()
+    let running: Set<str> = Set.new<str>()
+    for s in sessions {
+        let id = ""
+        for w in windows {
+            if id.is_empty() && w.bundle == GHOSTTY && titled_session(w.title) == s.name {
+                id = w.id.clone()
+            }
+        }
+        let detail = if s.exited { "stopped" } else if id.is_empty() { "detached" } else { "open" }
+        if !id.is_empty() { let _ = shown.insert(id.clone()) }
+        let _ = running.insert(s.name.clone())
+        rows.push(Row { kind: .Session, id, name: s.name.clone(), detail: detail.clone() })
+    }
+    for w in windows {
+        if shown.contains(w.id) || w.title == TITLE { continue }
+        rows.push(Row {
+            kind: .Window,
+            id: w.id.clone(),
+            name: w.app.clone(),
+            detail: "${w.workspace}  ${w.title}",
+        })
+    }
+    for path in projects {
+        let name = project_name(path)
+        if running.contains(name) { continue }
+        rows.push(Row { kind: .Project, id: path.clone(), name, detail: tilde(path, home) })
+    }
+    for path in apps {
+        rows.push(Row { kind: .App, id: path.clone(), name: app_name(path), detail: "" })
+    }
+    rows
+}
+
+priv fn base_name(path: str) -> str {
+    let parts = path.split("/")
+    if parts.is_empty() { path.clone() } else { parts[parts.len() - 1].clone() }
+}
+
+pub fn project_name(path: str) -> str {
+    let base = base_name(path)
+    if base.starts_with("prj.") { base[4..base.len()].clone() } else { base }
+}
+
+pub fn app_name(path: str) -> str {
+    let base = base_name(path)
+    if base.ends_with(".app") { base[0..base.len() - 4].clone() } else { base }
+}
+
+priv fn tilde(path: str, home: str) -> str {
+    if !home.is_empty() && path.starts_with("$home/") { "~${path[home.len()..path.len()]}" } else { path.clone() }
+}

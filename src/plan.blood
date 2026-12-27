@@ -1,0 +1,45 @@
+/// What a key does to a row, decided before anything is done.
+namespace switcher
+
+@derive(Copy, Eq, Show)
+pub enum Verb { Go, BringHere, Close, NewSession }
+
+@derive(Eq, Show)
+pub enum Act {
+    Nothing,
+    Focus { id: str },
+    /// Move the window to the workspace in focus, then focus it.
+    BringHere { id: str },
+    Close { id: str },
+    /// Open a window on the session, creating it in `dir` if it is new.
+    OpenSession { name: str, dir: str },
+    Launch { path: str },
+    Refuse { why: str },
+}
+
+priv fn open_session(name: str, dir: str) -> Act {
+    // Zellij would read it as an option.
+    if name.starts_with("-") {
+        .Refuse { why: "Session names can't start with a dash: $name" }
+    } else {
+        .OpenSession { name: name.clone(), dir: dir.clone() }
+    }
+}
+
+/// `row` is the selected one, if any. `query` names a new session, which starts in `~/local`.
+pub fn plan(verb: Verb, row: Option<view Row>, query: str, home: str) -> Act {
+    if verb is .NewSession {
+        let name = query.trim()
+        return if name.is_empty() { .Nothing } else { open_session(name, "$home/local") }
+    }
+    let .Some(r) = row else { return .Nothing }
+    match (verb, r.kind) {
+        (.Go | .BringHere, .Session) if r.id.is_empty() => open_session(r.name, home),
+        (.Go, .Session | .Window) => .Focus { id: r.id.clone() },
+        (.Go, .Project) => open_session(r.name, r.id),
+        (.Go, .App) => .Launch { path: r.id.clone() },
+        (.BringHere, .Session | .Window) => .BringHere { id: r.id.clone() },
+        (.Close, .Session | .Window) if !r.id.is_empty() => .Close { id: r.id.clone() },
+        _ => .Nothing,
+    }
+}

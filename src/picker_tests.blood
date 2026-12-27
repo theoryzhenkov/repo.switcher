@@ -1,0 +1,91 @@
+namespace switcher
+
+priv fn sample() -> Picker {
+    let p = Picker.new()
+    let rows: Vec<Row> = [
+        Row { kind: .Session, id: "1", name: "relay", detail: "open" },
+        Row { kind: .Window, id: "2", name: "TIDAL", detail: "S  Song" },
+        Row { kind: .App, id: "/A/Zen.app", name: "Zen", detail: "" },
+    ]
+    p.set_rows(move rows)
+    p
+}
+
+priv fn typed(mut p: Picker, text: str) {
+    for c in text.chars() { let _ = p.key(c, 0, 5, "/h") }
+}
+
+priv fn shown(g: terminal.Grid, row: u64) -> str {
+    let line = ""
+    for col in 0..g.cols { line.push(terminal.cell_text(g, col, row)) }
+    line.trim_end()
+}
+
+test "typing filters, enter goes, escape hides" {
+    let p = sample()
+    typed(mut p, "tid")
+    assert p.hits.len() == 1
+    assert p.key(terminal.KEY_ENTER, 0, 5, "/h") == .Do { act: .Focus { id: "2" }, verb: .Go }
+    assert p.key(terminal.KEY_ESCAPE, 0, 5, "/h") == .Hide
+}
+
+test "a new session takes the query even when nothing matches" {
+    let p = sample()
+    typed(mut p, "zz \"q\" $$x")
+    assert p.hits.is_empty()
+    assert p.key('n', terminal.MOD_CTRL, 5, "/h") == .Do { act: .OpenSession { name: "zz \"q\" $$x", dir: "/h/local" }, verb: .NewSession }
+    assert p.key(terminal.KEY_ENTER, 0, 5, "/h") == .Do { act: .Nothing, verb: .Go }
+}
+
+test "editing keeps whole characters" {
+    let p = sample()
+    typed(mut p, "ab é日")
+    let _ = p.key(terminal.KEY_BACKSPACE, 0, 5, "/h")
+    assert p.query == "ab é"
+    let _ = p.key('w', terminal.MOD_CTRL, 5, "/h")
+    assert p.query == "ab "
+    let _ = p.key('u', terminal.MOD_CTRL, 5, "/h")
+    let _ = p.key(terminal.KEY_BACKSPACE, 0, 5, "/h")
+    assert p.query == ""
+    let _ = p.key(terminal.KEY_INSERT, 0, 5, "/h")
+    assert p.query == ""
+}
+
+test "the selection stays on the list" {
+    let p = sample()
+    for _ in 0..9 { let _ = p.key(terminal.KEY_DOWN, 0, 5, "/h") }
+    assert p.selected == 2
+    p.set_rows([])
+    assert p.selected == 0
+    assert p.key(terminal.KEY_DOWN, 0, 5, "/h") == .Nothing
+    assert p.current().is_none()
+}
+
+test "drawing shows the query, rows and footer, and scrolls to the selection" {
+    let p = sample()
+    let look = terminal.Look { theme: ui.tokens.Theme.Dark, depth: .C16 }
+    let u = terminal.Screen.new(look, 60, 5)
+    p.draw(mut u.grid)
+    assert shown(u.grid, 1) == "› session  relay                    open"
+    assert shown(u.grid, 2) == "  window   TIDAL                    S  Song"
+    assert shown(u.grid, 4).starts_with("  enter go")
+    let _ = p.key(terminal.KEY_DOWN, 0, 2, "/h")
+    let _ = p.key(terminal.KEY_DOWN, 0, 2, "/h")
+    p.say("no luck")
+    p.draw(mut u.grid)
+    assert shown(u.grid, 2) == "› app      Zen"
+    assert shown(u.grid, 4) == "  no luck"
+}
+
+test "any size draws" {
+    for cols in 1u16..14 {
+        for rows in 1u16..6 {
+            let p = sample()
+            typed(mut p, "e")
+            let look = terminal.Look { theme: ui.tokens.Theme.Dark, depth: .C16 }
+            let u = terminal.Screen.new(look, cols, rows)
+            p.draw(mut u.grid)
+            assert terminal.verify_invariants(u.grid)
+        }
+    }
+}
