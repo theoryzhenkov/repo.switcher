@@ -13,6 +13,16 @@ A list of Zellij sessions, windows, projects and apps that floats over everythin
 
 The query takes fzf's syntax: `'exact`, `^start`, `end$`, `!not`.
 
+Names that start with the query come first, then looser matches.
+
+`~/.config/ghostty/switcher-favorites` lists favourites, which lead the list, with other names to find them by. Changes apply the next time the switcher opens.
+
+```
+# name = other names, separated by commas
+TIDAL = music
+Zen
+```
+
 Projects are folders named `prj.*` in `~/local`, or one folder down.
 
 ## How it fits together

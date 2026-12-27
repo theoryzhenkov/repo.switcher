@@ -25,27 +25,89 @@ pub fn Row.line(r: Row) -> str {
     line
 }
 
-/// Best first. Equal scores keep the list's order, which puts sessions before windows, projects
-/// and apps; an empty query keeps everything as it is.
-pub fn search(mut m: fuzzy.Matcher, query: str, lines: [str]) -> Vec<Hit> {
-    if query.trim().is_empty() {
-        return [Hit { row: i, marks: [] } for i in 0..lines.len()]
+/// How well a row's name answers the query, before the fuzzy score counts.
+@derive(Copy, Eq, Ord, Show)
+priv enum Tier { Exact, Prefix, Fuzzy }
+
+/// `query` is folded. The name and a favourite's aliases count alike.
+priv fn tier_of(query: str, name: str, favorite: Option<view Favorite>) -> Tier {
+    let folded = fold(name)
+    let best: Tier = if folded == query { .Exact } else if folded.starts_with(query) { .Prefix } else { .Fuzzy }
+    if favorite is .Some(f) {
+        for alias in f.aliases {
+            if alias == query { return .Exact }
+            if alias.starts_with(query) && best is .Fuzzy { best = .Prefix }
+        }
     }
-    let ranked = m.rank_lines(query, lines, 0, .Fuzzy)
-    ranked.sort_by { a, b =>
-        if a.score == b.score { a.index.cmp(b.index) } else { b.score.cmp(a.score) }
+    best
+}
+
+/// A row that stays, and what it is ordered by.
+@derive(Copy)
+priv struct Candidate { row: u64, tier: Tier, favorite: u64, score: i64 }
+
+priv fn before(a: Candidate, b: Candidate) -> Ordering {
+    if a.tier != b.tier { return a.tier.cmp(b.tier) }
+    // Among loose matches the score decides; a name that starts with the query is good enough,
+    // and there favourites go first.
+    if a.tier is .Fuzzy && a.score != b.score { return b.score.cmp(a.score) }
+    if a.favorite != b.favorite { return a.favorite.cmp(b.favorite) }
+    a.row.cmp(b.row)
+}
+
+/// With no query: the first row of each favourite, in the file's order, then the rest.
+priv fn unfiltered(favorite: [u64]) -> Vec<Hit> {
+    let first: Vec<Candidate> = []
+    let seen: Set<u64> = Set.new<u64>()
+    for i in 0..favorite.len() {
+        if favorite[i] != NOT_FAVORITE && seen.insert(favorite[i]) {
+            first.push(Candidate { row: i, tier: .Exact, favorite: favorite[i], score: 0 })
+        }
     }
+    first.sort_by { a, b => before(a, b) }
+    let hits = [Hit { row: c.row, marks: [] } for c in first]
+    let promoted: Set<u64> = Set.new<u64>()
+    for c in first { let _ = promoted.insert(c.row) }
+    for i in 0..favorite.len() {
+        if !promoted.contains(i) { hits.push(Hit { row: i, marks: [] }) }
+    }
+    hits
+}
+
+priv const NOT_FAVORITE: u64 = std.u64.MAX
+
+/// The rows to show, best first: names and aliases equal to the query, then those that start
+/// with it, then fuzzy matches by score. The list's own order settles ties, which puts sessions
+/// before windows, projects and apps. `lines` holds `Row.line` of each row.
+pub fn search(mut m: fuzzy.Matcher, query: str, rows: [Row], lines: [str], favorites: Vec<Favorite>) -> Vec<Hit> {
+    let favorite = [favorite_of(favorites, r.name) ?? NOT_FAVORITE for r in rows]
+    let folded = fold(query.trim())
+    if folded.is_empty() { return unfiltered(favorite) }
+
+    let scores: Map<u64, i64> = Map.new<u64, i64>()
+    for r in m.rank_lines(query, lines, 0, .Fuzzy) { scores.insert(r.index, r.score) }
+    let kept: Vec<Candidate> = []
+    for i in 0..rows.len() {
+        let known: Option<view Favorite> = if favorite[i] == NOT_FAVORITE { .None } else { favorites.get_view(favorite[i]) }
+        let tier = tier_of(folded, rows[i].name, known)
+        let score = scores.lookup(i)
+        // An alias may share no letters with the row.
+        if tier is .Fuzzy && score.is_none() { continue }
+        kept.push(Candidate { row: i, tier, favorite: favorite[i], score: score ?? 0 })
+    }
+    kept.sort_by { a, b => before(a, b) }
+
     let terms = fuzzy.parse_terms(query, .Fuzzy)
     let hits: Vec<Hit> = []
-    for r in ranked {
+    for c in kept {
         let marks: Vec<u64> = []
         for t in terms {
             if t.negate { continue }
-            if m.match_indices(t.text, lines[r.index]) is .Some(found) {
+            if m.match_indices(t.text, lines[c.row]) is .Some(found) {
                 for at in found.positions { marks.push(at) }
             }
         }
-        hits.push(Hit { row: r.index, marks })
+        hits.push(Hit { row: c.row, marks })
     }
     hits
 }

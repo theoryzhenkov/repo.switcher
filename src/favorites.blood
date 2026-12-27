@@ -1,0 +1,33 @@
+/// Favourites: names to list first, and other names to find them by. Read from a file of lines
+/// like `TIDAL = music, td`; the part after `=` is optional, and `#` starts a comment line.
+namespace switcher
+
+@derive(Eq, Show)
+pub struct Favorite { pub name: str, pub aliases: Vec<str> }
+
+pub fn parse_favorites(text: str) -> Vec<Favorite> {
+    let favorites: Vec<Favorite> = []
+    for line in text.lines() {
+        let line = line.trim()
+        if line.starts_with("#") { continue }
+        let at = line.find("=") ?? line.len()
+        let name = line[0..at].trim()
+        if name.is_empty() { continue }
+        let rest = if at < line.len() { line[at + 1..line.len()].clone() } else { "" }
+        let aliases = [fold(a.trim()) for a in rest.split(",") if !a.trim().is_empty()]
+        favorites.push(Favorite { name: fold(name), aliases: move aliases })
+    }
+    favorites
+}
+
+/// Case doesn't matter in names.
+pub fn fold(text: str) -> str { std.text.lower(text) }
+
+/// The favourite with this name, by its place in the file.
+pub fn favorite_of(favorites: [Favorite], name: str) -> Option<u64> {
+    let folded = fold(name)
+    for i in 0..favorites.len() {
+        if favorites[i].name == folded { return .Some(i) }
+    }
+    .None
+}

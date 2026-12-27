@@ -16,7 +16,7 @@ priv fn found(query: str) -> Vec<str> {
     ]
     let lines = [r.line() for r in rows]
     let m = fuzzy.Matcher.new(.Smart)
-    [rows[h.row].name.clone() for h in search(mut m, query, lines)]
+    [rows[h.row].name.clone() for h in search(mut m, query, rows, lines, [])]
 }
 
 test "an empty query keeps the order" { assert found("  ").len() == 7 }
@@ -33,11 +33,47 @@ test "a kind narrows the list" {
 }
 
 test "marks fall inside the line, also after wide characters" {
-    let lines = [row(.Window, "日本 Zen", "W  x").line()]
+    let rows = [row(.Window, "日本 Zen", "W  x")]
+    let lines = [r.line() for r in rows]
     let m = fuzzy.Matcher.new(.Smart)
-    let hits = search(mut m, "zen", lines)
+    let hits = search(mut m, "zen", rows, lines, [])
     assert hits.len() == 1
     let marks = hits[0].marks.clone()
     assert marks.len() == 3
     assert lines[0][marks[0]..marks[2] + 1] == "Zen"
+}
+
+priv fn picked(query: str, favorites: str) -> Vec<str> {
+    let rows = [
+        row(.Session, "main", "open"),
+        row(.Window, "TIDAL", "S  Song"),
+        row(.App, "FaceTime", ""),
+        row(.App, "TIDAL", ""),
+        row(.App, "Time Machine", ""),
+        row(.App, "Zen", ""),
+    ]
+    let lines = [r.line() for r in rows]
+    let m = fuzzy.Matcher.new(.Smart)
+    ["${rows[h.row].kind.label()} ${rows[h.row].name}" for h in search(mut m, query, rows, lines, parse_favorites(favorites))]
+}
+
+test "a name that starts with the query beats one that holds it" {
+    assert picked("ti", "") == ["window TIDAL", "app TIDAL", "app Time Machine", "app FaceTime"]
+}
+
+test "an alias finds a row it shares no letters with, first" {
+    assert picked("music", "") == []
+    assert picked("music", "TIDAL = music, m") == ["window TIDAL", "app TIDAL"]
+    assert picked("mus", "tidal = music") == ["window TIDAL", "app TIDAL"]
+    // "main" starts with it too, but the alias is all of it.
+    assert picked("m", "TIDAL = music, m")[0] == "window TIDAL"
+}
+
+test "favourites lead the full list once each, in the file's order" {
+    assert picked("", "Zen\nTIDAL = m\nNot installed") ==
+        ["app Zen", "window TIDAL", "session main", "app FaceTime", "app TIDAL", "app Time Machine"]
+}
+
+test "favourites go first among names that start alike" {
+    assert picked("ti", "Time Machine")[0] == "app Time Machine"
 }

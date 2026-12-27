@@ -1,0 +1,9 @@
+namespace switcher
+
+test "favourites: comments, spaces and missing aliases" {
+    assert parse_favorites("# mine\n\n  TIDAL =  Music , td,, \nZen\n = x\nA = b = c\n") == [
+        Favorite { name: "tidal", aliases: ["music", "td"] },
+        Favorite { name: "zen", aliases: [] },
+        Favorite { name: "a", aliases: ["b = c"] },
+    ]
+}

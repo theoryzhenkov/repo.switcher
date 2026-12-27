@@ -7,7 +7,7 @@ priv fn sample() -> Picker {
         Row { kind: .Window, id: "2", name: "TIDAL", detail: "S  Song" },
         Row { kind: .App, id: "/A/Zen.app", name: "Zen", detail: "" },
     ]
-    p.set_rows(move rows)
+    p.set_rows(move rows, [])
     p
 }
 
@@ -55,7 +55,7 @@ test "the selection stays on the list" {
     let p = sample()
     for _ in 0..9 { let _ = p.key(terminal.KEY_DOWN, 0, 5, "/h") }
     assert p.selected == 2
-    p.set_rows([])
+    p.set_rows([], [])
     assert p.selected == 0
     assert p.key(terminal.KEY_DOWN, 0, 5, "/h") == .Nothing
     assert p.current().is_none()

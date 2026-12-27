@@ -63,6 +63,9 @@ def stub(name, body):
 
 os.makedirs(f"{work}/bin")
 os.makedirs(f"{work}/home/local/infra/prj.atlas")
+os.makedirs(f"{work}/home/.config/ghostty")
+with open(f"{work}/home/.config/ghostty/switcher-favorites", "w") as f:
+    f.write("TIDAL = music\n")
 os.mkfifo(f"{work}/calls")
 stub("zellij", "echo 'dx [Created 1h ago] '; echo 'away [Created 1h ago] '; echo 'a + b [Created 1h ago] (EXITED - x)'\n")
 stub("open", f'echo "open $*" > {work}/calls\n')
@@ -157,6 +160,8 @@ home = f"{work}/home"
 step("esc hides", "", ESC, ["HIDE"])
 step("the window underneath hides", "sess dx", ENTER, [FOCUSED, "HIDE"])
 step("another window takes focus", "tidal", ENTER, [FOCUSED, "aerospace focus --window-id 22"])
+step("an alias finds its window", "music", ENTER, [FOCUSED, "aerospace focus --window-id 22"])
+step("a favourite is first", "", ENTER, [FOCUSED, "aerospace focus --window-id 22"])
 step("a detached session opens", "sess away", ENTER, [f"new [away] [{home}]"])
 step("a stopped session with spaces opens", "sess a+b", ENTER, [f"new [a + b] [{home}]"])
 step("a project opens", "proj atlas", ENTER, [f"new [atlas] [{home}/local/infra/prj.atlas]"])
@@ -167,7 +172,7 @@ step("^o brings the window", "tidal", CTRL["o"], ["aerospace list-workspaces --f
 step("^x closes the window", "tidal", CTRL["x"], ["aerospace close --window-id 22"])
 step("^x leaves apps alone", "app calculator", CTRL["x"], [])
 step("nothing matches", "qqqqqq", ENTER, [])
-step("arrows select", "", DOWN + DOWN + DOWN + UP + ENTER, [f"new [a + b] [{home}]"])
+step("arrows select", "", DOWN + DOWN + DOWN + DOWN + UP + ENTER, [f"new [a + b] [{home}]"])
 
 state["fail"] = True
 press(FOCUS_IN + b"tidal")

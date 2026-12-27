@@ -4,6 +4,7 @@ namespace switcher
 pub struct Picker {
     pub query: str = "",
     pub rows: Vec<Row> = [],
+    pub favorites: Vec<Favorite> = [],
     pub hits: Vec<Hit> = [],
     /// Index into `hits`.
     pub selected: u64 = 0,
@@ -23,13 +24,14 @@ pub enum Want { Nothing, Reload, Hide, Quit, Do { act: Act, verb: Verb } }
 pub fn Picker.new() -> Picker { Picker { matcher: fuzzy.Matcher.new(.Smart) } }
 
 priv fn Picker.filter(mut p: Picker) {
-    p.hits = search(mut p.matcher, p.query, p.lines)
+    p.hits = search(mut p.matcher, p.query, p.rows, p.lines, p.favorites)
     p.selected = 0
     p.top = 0
     p.rev += 1
 }
 
-pub fn Picker.set_rows(mut p: Picker, move rows: Vec<Row>) {
+pub fn Picker.set_rows(mut p: Picker, move rows: Vec<Row>, move favorites: Vec<Favorite>) {
+    p.favorites = move favorites
     let selected = p.selected
     p.lines = [r.line() for r in rows]
     p.rows = move rows
