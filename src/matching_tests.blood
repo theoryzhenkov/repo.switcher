@@ -14,7 +14,7 @@ priv fn found(query: str) -> Vec<str> {
         row(.App, "Calculator", ""),
         row(.App, "Calendar", ""),
     ]
-    let lines = [r.line() for r in rows]
+    let lines = [r.line([]) for r in rows]
     let m = fuzzy.Matcher.new(.Smart)
     [rows[h.row].name.clone() for h in search(mut m, query, rows, lines, [])]
 }
@@ -34,7 +34,7 @@ test "a kind narrows the list" {
 
 test "marks fall inside the line, also after wide characters" {
     let rows = [row(.Window, "日本 Zen", "W  x")]
-    let lines = [r.line() for r in rows]
+    let lines = [r.line([]) for r in rows]
     let m = fuzzy.Matcher.new(.Smart)
     let hits = search(mut m, "zen", rows, lines, [])
     assert hits.len() == 1
@@ -52,9 +52,10 @@ priv fn picked(query: str, known: str) -> Vec<str> {
         row(.App, "Time Machine", ""),
         row(.App, "Zen", ""),
     ]
-    let lines = [r.line() for r in rows]
+    let names = parse_known(known)
+    let lines = [r.line(names) for r in rows]
     let m = fuzzy.Matcher.new(.Smart)
-    ["${rows[h.row].kind.label()} ${rows[h.row].name}" for h in search(mut m, query, rows, lines, parse_known(known))]
+    ["${rows[h.row].kind.label()} ${rows[h.row].name}" for h in search(mut m, query, rows, lines, names)]
 }
 
 test "a name that starts with the query beats one that holds it" {

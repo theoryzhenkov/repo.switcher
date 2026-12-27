@@ -66,14 +66,14 @@ test "drawing shows the query, rows and footer, and scrolls to the selection" {
     let look = terminal.Look { theme: ui.tokens.Theme.Dark, depth: .C16 }
     let u = terminal.Screen.new(look, 60, 5)
     p.draw(mut u.grid)
-    assert shown(u.grid, 1) == "› 1   session  relay                    open"
-    assert shown(u.grid, 2) == "  2   window   TIDAL                    S  Song"
+    assert shown(u.grid, 1) == "› 1 session  relay                    open"
+    assert shown(u.grid, 2) == "  2 window   TIDAL                    S  Song"
     assert shown(u.grid, 4).starts_with("  enter or")
     let _ = p.key(terminal.KEY_DOWN, 0, 2, "/h")
     let _ = p.key(terminal.KEY_DOWN, 0, 2, "/h")
     p.say("no luck")
     p.draw(mut u.grid)
-    assert shown(u.grid, 2) == "› 3   app      Zen"
+    assert shown(u.grid, 2) == "› 3 app      Zen"
     assert shown(u.grid, 4) == "  no luck"
 }
 
@@ -102,17 +102,20 @@ test "option and a number go to that result, and 0 is the tenth" {
     let look = terminal.Look { theme: ui.tokens.Theme.Dark, depth: .C16 }
     let u = terminal.Screen.new(look, 60, 16)
     p.draw(mut u.grid)
-    assert shown(u.grid, 10) == "› 0   window   w"
-    assert shown(u.grid, 11) == "      window   w"
+    assert shown(u.grid, 10) == "› 0 window   w"
+    assert shown(u.grid, 11) == "    window   w"
 }
 
-test "favourites have a star, and aliases alone don't" {
+test "favourites are yellow, and aliases show" {
     let p = sample()
     let rows = p.rows.clone()
     p.set_rows(move rows, parse_known("* Zen\nTIDAL = music"))
     let look = terminal.Look { theme: ui.tokens.Theme.Dark, depth: .C16 }
     let u = terminal.Screen.new(look, 60, 8)
     p.draw(mut u.grid)
-    assert shown(u.grid, 1) == "› 1 ★ app      Zen"
-    assert shown(u.grid, 3) == "  3   window   TIDAL                    S  Song"
+    assert shown(u.grid, 1) == "› 1 app      Zen"
+    assert shown(u.grid, 3) == "  3 window   TIDAL (music)            S  Song"
+    let yellow = terminal.ansi(terminal.ANSI_YELLOW)
+    assert terminal.cell_style(u.grid, 13, 1).fg == yellow
+    assert terminal.cell_style(u.grid, 13, 3).fg != yellow
 }

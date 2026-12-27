@@ -13,11 +13,14 @@ priv fn pad_to(mut line: str, column: u64) {
     while line.str_width() < column { line.push(" ") }
 }
 
-/// The row as it is shown and searched.
-pub fn Row.line(r: Row) -> str {
+/// The row as it is shown and searched, with its aliases after the name.
+pub fn Row.line(r: Row, known: [Known]) -> str {
     let line = r.kind.label()
     pad_to(mut line, NAME_COLUMN)
     line.push(r.name)
+    if known_as(known, r.name) is .Some(at) && !known[at].aliases.is_empty() {
+        line.push(" (${std.text.join(known[at].aliases, ", ")})")
+    }
     if !r.detail.is_empty() {
         pad_to(mut line, DETAIL_COLUMN)
         line.push(r.detail)

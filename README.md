@@ -16,7 +16,7 @@ The query takes fzf's syntax: `'exact`, `^start`, `end$`, `!not`.
 
 Names that start with the query come first, then looser matches.
 
-`~/.config/ghostty/switcher-favorites` holds favourites and aliases. A star makes a favourite, which leads the list and shows a star there too. Aliases are other names to find something by, and need no star. Changes apply the next time the switcher opens.
+`~/.config/ghostty/switcher-favorites` holds favourites and aliases. A star makes a favourite, which leads the list in yellow. Aliases are other names to find something by, and need no star. Changes apply the next time the switcher opens.
 
 ```
 # name = aliases, separated by commas

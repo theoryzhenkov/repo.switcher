@@ -33,7 +33,7 @@ priv fn Picker.filter(mut p: Picker) {
 pub fn Picker.set_rows(mut p: Picker, move rows: Vec<Row>, move known: Vec<Known>) {
     p.known = move known
     let selected = p.selected
-    p.lines = [r.line() for r in rows]
+    p.lines = [r.line(p.known) for r in rows]
     p.rows = move rows
     p.filter()
     p.selected = std.num.min(selected, p.last())
@@ -187,10 +187,7 @@ pub fn Picker.draw(mut p: Picker, mut g: terminal.Grid) {
             let _ = terminal.put_str_clipped(mut g, 2, y, cols - std.num.min(cols, 2), digit, ink(terminal.ANSI_BRIGHT_BLACK, chosen))
         }
         let favorite = known_as(p.known, row.name) is .Some(at) && p.known[at].favorite
-        if favorite {
-            let _ = terminal.put_str_clipped(mut g, 4, y, cols - std.num.min(cols, 4), "★", ink(terminal.ANSI_YELLOW, false))
-        }
-        let left = 6u64
+        let left = 4u64
         let width = cols - std.num.min(cols, left)
         // The line holds label, name and detail: draw it grey, then the first two over it.
         let attr = if chosen { terminal.ATTR_BOLD } else { terminal.ATTR_NONE }
