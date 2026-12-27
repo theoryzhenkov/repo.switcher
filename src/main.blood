@@ -9,7 +9,7 @@ namespace switcher
 priv const CLOSE_SETTLES_NS: u64 = 300_000_000
 
 priv fn reload(mut p: Picker, home: str) needs { Machine } {
-    try { p.set_rows(load(home)?, load_favorites(home)) } catch { Trouble { why } => p.say(why) }
+    try { p.set_rows(load(home)?, load_known(home)) } catch { Trouble { why } => p.say(why) }
 }
 
 priv fn session(mut h: terminal.Host, mut hider: std.sys.IoChild)

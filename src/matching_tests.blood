@@ -43,7 +43,7 @@ test "marks fall inside the line, also after wide characters" {
     assert lines[0][marks[0]..marks[2] + 1] == "Zen"
 }
 
-priv fn picked(query: str, favorites: str) -> Vec<str> {
+priv fn picked(query: str, known: str) -> Vec<str> {
     let rows = [
         row(.Session, "main", "open"),
         row(.Window, "TIDAL", "S  Song"),
@@ -54,7 +54,7 @@ priv fn picked(query: str, favorites: str) -> Vec<str> {
     ]
     let lines = [r.line() for r in rows]
     let m = fuzzy.Matcher.new(.Smart)
-    ["${rows[h.row].kind.label()} ${rows[h.row].name}" for h in search(mut m, query, rows, lines, parse_favorites(favorites))]
+    ["${rows[h.row].kind.label()} ${rows[h.row].name}" for h in search(mut m, query, rows, lines, parse_known(known))]
 }
 
 test "a name that starts with the query beats one that holds it" {
@@ -70,10 +70,16 @@ test "an alias finds a row it shares no letters with, first" {
 }
 
 test "favourites lead the full list once each, in the file's order" {
-    assert picked("", "Zen\nTIDAL = m\nNot installed") ==
+    assert picked("", "* Zen\nMain = x\n* TIDAL = m\n* Not installed") ==
         ["app Zen", "window TIDAL", "session main", "app FaceTime", "app TIDAL", "app Time Machine"]
 }
 
 test "favourites go first among names that start alike" {
-    assert picked("ti", "Time Machine")[0] == "app Time Machine"
+    assert picked("ti", "* Time Machine")[0] == "app Time Machine"
+}
+
+test "an alias alone makes no favourite" {
+    assert picked("", "Zen = web") == picked("", "")
+    assert picked("ti", "Time Machine = backup") == picked("ti", "")
+    assert picked("web", "Zen = web") == ["app Zen"]
 }

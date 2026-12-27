@@ -95,8 +95,8 @@ priv fn apps(home: str) -> Vec<str> needs { std.sys.Fs } {
 }
 
 /// None when there is no file.
-pub fn load_favorites(home: str) -> Vec<Favorite> needs { std.sys.Fs } {
-    try { parse_favorites(std.sys.Fs.read_text("$home/.config/ghostty/switcher-favorites")?) } catch {
+pub fn load_known(home: str) -> Vec<Known> needs { std.sys.Fs } {
+    try { parse_known(std.sys.Fs.read_text("$home/.config/ghostty/switcher-favorites")?) } catch {
         std.sys.IoError { .. } | std.Malformed { .. } => [],
     }
 }

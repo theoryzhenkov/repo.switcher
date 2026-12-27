@@ -4,7 +4,7 @@ namespace switcher
 pub struct Picker {
     pub query: str = "",
     pub rows: Vec<Row> = [],
-    pub favorites: Vec<Favorite> = [],
+    pub known: Vec<Known> = [],
     pub hits: Vec<Hit> = [],
     /// Index into `hits`.
     pub selected: u64 = 0,
@@ -24,14 +24,14 @@ pub enum Want { Nothing, Reload, Hide, Quit, Do { act: Act, verb: Verb } }
 pub fn Picker.new() -> Picker { Picker { matcher: fuzzy.Matcher.new(.Smart) } }
 
 priv fn Picker.filter(mut p: Picker) {
-    p.hits = search(mut p.matcher, p.query, p.rows, p.lines, p.favorites)
+    p.hits = search(mut p.matcher, p.query, p.rows, p.lines, p.known)
     p.selected = 0
     p.top = 0
     p.rev += 1
 }
 
-pub fn Picker.set_rows(mut p: Picker, move rows: Vec<Row>, move favorites: Vec<Favorite>) {
-    p.favorites = move favorites
+pub fn Picker.set_rows(mut p: Picker, move rows: Vec<Row>, move known: Vec<Known>) {
+    p.known = move known
     let selected = p.selected
     p.lines = [r.line() for r in rows]
     p.rows = move rows
@@ -81,6 +81,14 @@ priv fn is_text(code: u32) -> bool { code >= 32 && code != 127 && (code < 57344 
 
 pub fn Picker.key(mut p: Picker, code: u32, mods: u8, page: u64, home: str) -> Want {
     let step = std.num.max(page, 1).to_i64()
+    if mods == terminal.MOD_ALT && code >= '0' && code <= '9' {
+        // On the keyboard 0 comes after 9.
+        let at = if code == '0' { 9u64 } else { (code - '1').to_u64() }
+        if at >= p.hits.len() { return .Nothing }
+        p.selected = at
+        p.rev += 1
+        return .Do { act: plan(.Go, p.current(), p.query, home), verb: .Go }
+    }
     if (mods & terminal.MOD_CTRL) != 0 {
         let verb: Option<Verb> = match code {
             'n' => .Some(.NewSession),
@@ -132,8 +140,11 @@ pub fn Picker.paste(mut p: Picker, text: str) {
     p.set_query(move query)
 }
 
+/// How many rows have a number to pick them by.
+priv const NUMBERED: u64 = 10
+
 priv const PROMPT: str = "› "
-priv const HELP: str = "enter go   ^o bring here   ^x close window   ^n new session named as typed"
+priv const HELP: str = "enter or ⌥number go   ^o bring here   ^x close window   ^n new session as typed"
 
 priv fn ink(color: u8, bold: bool) -> terminal.Style {
     let attr = if bold { terminal.ATTR_BOLD } else { terminal.ATTR_NONE }
@@ -171,7 +182,15 @@ pub fn Picker.draw(mut p: Picker, mut g: terminal.Grid) {
         let y = 1 + i - p.top
         let chosen = i == p.selected
         if chosen { let _ = terminal.put_str(mut g, 0, y, PROMPT, ink(terminal.ANSI_GREEN, true)) }
-        let left = 2u64
+        if i < NUMBERED {
+            let digit = if i == 9 { "0" } else { "${i + 1}" }
+            let _ = terminal.put_str_clipped(mut g, 2, y, cols - std.num.min(cols, 2), digit, ink(terminal.ANSI_BRIGHT_BLACK, chosen))
+        }
+        let favorite = known_as(p.known, row.name) is .Some(at) && p.known[at].favorite
+        if favorite {
+            let _ = terminal.put_str_clipped(mut g, 4, y, cols - std.num.min(cols, 4), "★", ink(terminal.ANSI_YELLOW, false))
+        }
+        let left = 6u64
         let width = cols - std.num.min(cols, left)
         // The line holds label, name and detail: draw it grey, then the first two over it.
         let attr = if chosen { terminal.ATTR_BOLD } else { terminal.ATTR_NONE }
@@ -180,7 +199,7 @@ pub fn Picker.draw(mut p: Picker, mut g: terminal.Grid) {
         let name_end = std.num.min(name_at + row.name.len(), line.len())
         let _ = terminal.put_str_fit(mut g, left, y, width, line, ink(terminal.ANSI_BRIGHT_BLACK, false), .Right)
         part(mut g, left, y, width, line, 0, label_end, ink(row.kind.color(), chosen))
-        part(mut g, left, y, width, line, name_at, name_end, terminal.style_full(.Default, .Default, attr))
+        part(mut g, left, y, width, line, name_at, name_end, if favorite { ink(terminal.ANSI_YELLOW, chosen) } else { terminal.style_full(.Default, .Default, attr) })
         for at in hit.marks {
             let next = std.num.min(at + 1, line.len())
             if line.is_char_boundary(at) && line.is_char_boundary(next) {

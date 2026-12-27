@@ -1,33 +1,36 @@
-/// Favourites: names to list first, and other names to find them by. Read from a file of lines
-/// like `TIDAL = music, td`; the part after `=` is optional, and `#` starts a comment line.
+/// What the user says about names: which are favourites, listed first, and what other names to
+/// find them by. Read from a file of lines like `* TIDAL = music, td`, where the star makes a
+/// favourite and the part after `=` is optional. `#` starts a comment line.
 namespace switcher
 
 @derive(Eq, Show)
-pub struct Favorite { pub name: str, pub aliases: Vec<str> }
+pub struct Known { pub name: str, pub favorite: bool, pub aliases: Vec<str> }
 
-pub fn parse_favorites(text: str) -> Vec<Favorite> {
-    let favorites: Vec<Favorite> = []
+pub fn parse_known(text: str) -> Vec<Known> {
+    let known: Vec<Known> = []
     for line in text.lines() {
         let line = line.trim()
         if line.starts_with("#") { continue }
+        let favorite = line.starts_with("*")
+        let line = if favorite { line[1..line.len()].trim() } else { line }
         let at = line.find("=") ?? line.len()
         let name = line[0..at].trim()
         if name.is_empty() { continue }
         let rest = if at < line.len() { line[at + 1..line.len()].clone() } else { "" }
         let aliases = [fold(a.trim()) for a in rest.split(",") if !a.trim().is_empty()]
-        favorites.push(Favorite { name: fold(name), aliases: move aliases })
+        known.push(Known { name: fold(name), favorite, aliases: move aliases })
     }
-    favorites
+    known
 }
 
 /// Case doesn't matter in names.
 pub fn fold(text: str) -> str { std.text.lower(text) }
 
-/// The favourite with this name, by its place in the file.
-pub fn favorite_of(favorites: [Favorite], name: str) -> Option<u64> {
+/// What is said about this name, by its place in the file.
+pub fn known_as(known: [Known], name: str) -> Option<u64> {
     let folded = fold(name)
-    for i in 0..favorites.len() {
-        if favorites[i].name == folded { return .Some(i) }
+    for i in 0..known.len() {
+        if known[i].name == folded { return .Some(i) }
     }
     .None
 }

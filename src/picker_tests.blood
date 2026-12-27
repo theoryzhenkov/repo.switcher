@@ -66,14 +66,14 @@ test "drawing shows the query, rows and footer, and scrolls to the selection" {
     let look = terminal.Look { theme: ui.tokens.Theme.Dark, depth: .C16 }
     let u = terminal.Screen.new(look, 60, 5)
     p.draw(mut u.grid)
-    assert shown(u.grid, 1) == "› session  relay                    open"
-    assert shown(u.grid, 2) == "  window   TIDAL                    S  Song"
-    assert shown(u.grid, 4).starts_with("  enter go")
+    assert shown(u.grid, 1) == "› 1   session  relay                    open"
+    assert shown(u.grid, 2) == "  2   window   TIDAL                    S  Song"
+    assert shown(u.grid, 4).starts_with("  enter or")
     let _ = p.key(terminal.KEY_DOWN, 0, 2, "/h")
     let _ = p.key(terminal.KEY_DOWN, 0, 2, "/h")
     p.say("no luck")
     p.draw(mut u.grid)
-    assert shown(u.grid, 2) == "› app      Zen"
+    assert shown(u.grid, 2) == "› 3   app      Zen"
     assert shown(u.grid, 4) == "  no luck"
 }
 
@@ -88,4 +88,31 @@ test "any size draws" {
             assert terminal.verify_invariants(u.grid)
         }
     }
+}
+
+test "option and a number go to that result, and 0 is the tenth" {
+    let p = sample()
+    assert p.key('2', terminal.MOD_ALT, 5, "/h") == .Do { act: .Focus { id: "2" }, verb: .Go }
+    assert p.key('4', terminal.MOD_ALT, 5, "/h") == .Nothing
+    assert p.key('0', terminal.MOD_ALT, 5, "/h") == .Nothing
+    assert p.query == ""
+    let rows = [Row { kind: .Window, id: "$i", name: "w", detail: "" } for i in 1..13]
+    p.set_rows(move rows, [])
+    assert p.key('0', terminal.MOD_ALT, 5, "/h") == .Do { act: .Focus { id: "10" }, verb: .Go }
+    let look = terminal.Look { theme: ui.tokens.Theme.Dark, depth: .C16 }
+    let u = terminal.Screen.new(look, 60, 16)
+    p.draw(mut u.grid)
+    assert shown(u.grid, 10) == "› 0   window   w"
+    assert shown(u.grid, 11) == "      window   w"
+}
+
+test "favourites have a star, and aliases alone don't" {
+    let p = sample()
+    let rows = p.rows.clone()
+    p.set_rows(move rows, parse_known("* Zen\nTIDAL = music"))
+    let look = terminal.Look { theme: ui.tokens.Theme.Dark, depth: .C16 }
+    let u = terminal.Screen.new(look, 60, 8)
+    p.draw(mut u.grid)
+    assert shown(u.grid, 1) == "› 1 ★ app      Zen"
+    assert shown(u.grid, 3) == "  3   window   TIDAL                    S  Song"
 }

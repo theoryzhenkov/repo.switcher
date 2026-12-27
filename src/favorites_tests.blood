@@ -1,9 +1,9 @@
 namespace switcher
 
-test "favourites: comments, spaces and missing aliases" {
-    assert parse_favorites("# mine\n\n  TIDAL =  Music , td,, \nZen\n = x\nA = b = c\n") == [
-        Favorite { name: "tidal", aliases: ["music", "td"] },
-        Favorite { name: "zen", aliases: [] },
-        Favorite { name: "a", aliases: ["b = c"] },
+test "names: comments, spaces, stars and missing aliases" {
+    assert parse_known("# mine\n\n  * TIDAL =  Music , td,, \n*Zen\n = x\n*\nA = b = c\n") == [
+        Known { name: "tidal", favorite: true, aliases: ["music", "td"] },
+        Known { name: "zen", favorite: true, aliases: [] },
+        Known { name: "a", favorite: false, aliases: ["b = c"] },
     ]
 }

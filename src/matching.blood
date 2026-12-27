@@ -29,12 +29,12 @@ pub fn Row.line(r: Row) -> str {
 @derive(Copy, Eq, Ord, Show)
 priv enum Tier { Exact, Prefix, Fuzzy }
 
-/// `query` is folded. The name and a favourite's aliases count alike.
-priv fn tier_of(query: str, name: str, favorite: Option<view Favorite>) -> Tier {
+/// `query` is folded. The name and its aliases count alike.
+priv fn tier_of(query: str, name: str, known: Option<view Known>) -> Tier {
     let folded = fold(name)
     let best: Tier = if folded == query { .Exact } else if folded.starts_with(query) { .Prefix } else { .Fuzzy }
-    if favorite is .Some(f) {
-        for alias in f.aliases {
+    if known is .Some(k) {
+        for alias in k.aliases {
             if alias == query { return .Exact }
             if alias.starts_with(query) && best is .Fuzzy { best = .Prefix }
         }
@@ -74,13 +74,15 @@ priv fn unfiltered(favorite: [u64]) -> Vec<Hit> {
     hits
 }
 
+priv const UNKNOWN: u64 = std.u64.MAX
 priv const NOT_FAVORITE: u64 = std.u64.MAX
 
 /// The rows to show, best first: names and aliases equal to the query, then those that start
 /// with it, then fuzzy matches by score. The list's own order settles ties, which puts sessions
 /// before windows, projects and apps. `lines` holds `Row.line` of each row.
-pub fn search(mut m: fuzzy.Matcher, query: str, rows: [Row], lines: [str], favorites: Vec<Favorite>) -> Vec<Hit> {
-    let favorite = [favorite_of(favorites, r.name) ?? NOT_FAVORITE for r in rows]
+pub fn search(mut m: fuzzy.Matcher, query: str, rows: [Row], lines: [str], known: Vec<Known>) -> Vec<Hit> {
+    let place = [known_as(known, r.name) ?? UNKNOWN for r in rows]
+    let favorite = [if at != UNKNOWN && known[at].favorite { at } else { NOT_FAVORITE } for at in place]
     let folded = fold(query.trim())
     if folded.is_empty() { return unfiltered(favorite) }
 
@@ -88,8 +90,8 @@ pub fn search(mut m: fuzzy.Matcher, query: str, rows: [Row], lines: [str], favor
     for r in m.rank_lines(query, lines, 0, .Fuzzy) { scores.insert(r.index, r.score) }
     let kept: Vec<Candidate> = []
     for i in 0..rows.len() {
-        let known: Option<view Favorite> = if favorite[i] == NOT_FAVORITE { .None } else { favorites.get_view(favorite[i]) }
-        let tier = tier_of(folded, rows[i].name, known)
+        let about: Option<view Known> = if place[i] == UNKNOWN { .None } else { known.get_view(place[i]) }
+        let tier = tier_of(folded, rows[i].name, about)
         let score = scores.lookup(i)
         // An alias may share no letters with the row.
         if tier is .Fuzzy && score.is_none() { continue }
