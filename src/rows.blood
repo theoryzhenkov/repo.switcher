@@ -63,7 +63,7 @@ pub fn parse_sessions(text: str) -> Vec<Session> {
 
 /// The session a Ghostty window shows: Zellij titles it `<session> | <pane>`, and `start.sh`
 /// titles it `<session>` until Zellij does.
-priv fn titled_session(title: str) -> str {
+pub fn titled_session(title: str) -> str {
     let end = title.find(" | ") ?? title.len()
     title[0..end].clone()
 }

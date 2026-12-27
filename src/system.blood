@@ -3,14 +3,23 @@ namespace switcher
 
 bundle Machine = { std.sys.Env, std.sys.Fs, std.sys.Unix, std.sys.Process, std.os.Libc }
 
-/// Asks Ghostty to toggle its quick terminal for each line it reads. Kept running because
-/// starting osascript takes 100 ms. It ends when its input closes, which our exit does.
+/// For each line it reads, asks Ghostty to toggle its quick terminal if the line is empty, or else
+/// to activate the window on the session the line names. Kept running because starting osascript
+/// takes 100 ms. It ends when its input closes, which our exit does.
 priv const HIDER: str = r#"
 ObjC.import("Foundation")
 const ghostty = Application("Ghostty")
 const input = $.NSFileHandle.fileHandleWithStandardInput
-while (input.availableData.length > 0) {
-  try { ghostty.performAction("toggle_quick_terminal", { on: ghostty.terminals[0] }) } catch (e) {}
+for (let data = input.availableData; data.length > 0; data = input.availableData) {
+  try {
+    const session = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js.replace(/\n$/, "")
+    if (session === "") {
+      ghostty.performAction("toggle_quick_terminal", { on: ghostty.terminals[0] })
+    } else {
+      const at = ghostty.windows.name().findIndex((name) => name.split(" | ")[0] === session)
+      if (at >= 0) ghostty.activateWindow(ghostty.windows.byId(ghostty.windows.id()[at]))
+    }
+  } catch (e) {}
 }
 "#
 
@@ -114,14 +123,17 @@ priv fn run(argv: [str]) needs { std.sys.Process } fails { Trouble } {
     }
 }
 
-pub fn hide(mut hider: std.sys.IoChild) fails { Trouble } {
-    try { hider.write_all(b"\n")? } catch {
+priv fn tell(mut hider: std.sys.IoChild, line: str) fails { Trouble } {
+    try { hider.write_all(std.bytes.of_str("$line\n"))? } catch {
         std.sys.IoError { .. } => fail Trouble { why: "Can't reach Ghostty to hide" },
     }
 }
 
+pub fn hide(mut hider: std.sys.IoChild) fails { Trouble } { tell(mut hider, "")? }
+
 /// Focusing another window hides the picker by itself, and is quicker than `hide`. AeroSpace
-/// does nothing for the window it already has focused, the one underneath.
+/// does nothing for the window it already has focused, the one underneath. And it leaves the
+/// keyboard with the picker when the window is Ghostty's too, so Ghostty has to move it.
 priv fn go_to(id: str, mut hider: std.sys.IoChild) needs { Machine } fails { Trouble } {
     // Fails when nothing is focused, as on an empty workspace.
     let focused = aerospace(["list-windows", "--focused", "--format", "%{window-id}"]) ?? ""
@@ -129,6 +141,10 @@ priv fn go_to(id: str, mut hider: std.sys.IoChild) needs { Machine } fails { Tro
         hide(mut hider)?
     } else {
         let _ = aerospace(["focus", "--window-id", id.clone()])?
+        // Titles change as panes do, so not the one from when the list was read.
+        for w in parse_windows(aerospace(["list-windows", "--all", "--format", WINDOW_FORMAT]) ?? "") {
+            if w.id == id && w.bundle == GHOSTTY { tell(mut hider, titled_session(w.title))? }
+        }
     }
 }
 

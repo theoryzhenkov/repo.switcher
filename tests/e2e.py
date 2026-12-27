@@ -10,7 +10,7 @@ import fcntl, json, os, pty, shutil, socket, statistics, struct, subprocess, sys
 ESC, ENTER, UP, DOWN = b"\x1b", b"\r", b"\x1b[A", b"\x1b[B"
 FOCUS_IN, FOCUS_OUT = b"\x1b[I", b"\x1b[O"
 CTRL = {c: bytes([ord(c) - 96]) for c in "cnoxu"}
-WINDOWS = "11\tcom.mitchellh.ghostty\tGhostty\tE\tdx | pi\n22\tcom.tidal.desktop\tTIDAL\tS\tSong"
+WINDOWS = "11\tcom.mitchellh.ghostty\tGhostty\tE\tdx | pi\n22\tcom.tidal.desktop\tTIDAL\tS\tSong\n44\tcom.mitchellh.ghostty\tGhostty\tE\tside notes | vim"
 
 work = tempfile.mkdtemp(prefix="switcher-e2e-")
 log, lock = [], threading.Lock()
@@ -70,7 +70,7 @@ os.mkfifo(f"{work}/calls")
 stub("zellij", "echo 'dx [Created 1h ago] '; echo 'away [Created 1h ago] '; echo 'a + b [Created 1h ago] (EXITED - x)'\n")
 stub("open", f'echo "open $*" > {work}/calls\n')
 stub("aerospace", f'echo "cli $*" > {work}/calls; [ "$2" = --focused ] && echo 11; exit 0\n')
-stub("osascript", f"""if [ "$1" = -l ]; then while read -r _; do echo HIDE > {work}/calls; done
+stub("osascript", f"""if [ "$1" = -l ]; then while IFS= read -r line; do echo "${{line:+SHOW }}${{line:-HIDE}}" > {work}/calls; done
 else shift 2; printf 'new'>{work}/m.$$; for a in "$@"; do printf ' [%s]' "$a">>{work}/m.$$; done; echo >>{work}/m.$$; cat {work}/m.$$ > {work}/calls; fi
 """)
 
@@ -160,6 +160,7 @@ home = f"{work}/home"
 step("esc hides", "", ESC, ["HIDE"])
 step("the window underneath hides", "sess dx", ENTER, [FOCUSED, "HIDE"])
 step("another window takes focus", "tidal", ENTER, [FOCUSED, "aerospace focus --window-id 22"])
+step("another Ghostty window gets the keyboard, so the picker hides", "win ghostty", ENTER, [FOCUSED, "aerospace focus --window-id 44", "SHOW side notes"])
 step("an alias finds its window", "music", ENTER, [FOCUSED, "aerospace focus --window-id 22"])
 step("a favourite is first", "", ENTER, [FOCUSED, "aerospace focus --window-id 22"])
 step("a detached session opens", "sess away", ENTER, [f"new [away] [{home}]"])
@@ -187,7 +188,7 @@ reset()
 press(ENTER, 0.6)
 with lock:
     got = [e for _, e in log]
-expect("a strange reply falls back to the command", got, ["cli list-windows --focused --format %{window-id}", "cli focus --window-id 22"])
+expect("a strange reply falls back to the command", got, ["cli list-windows --focused --format %{window-id}", "cli focus --window-id 22", "cli list-windows --all --format %{window-id}%{tab}%{app-bundle-id}%{tab}%{app-name}%{tab}%{workspace}%{tab}%{window-title}"])
 state["broken"] = False
 press(FOCUS_OUT)
 
