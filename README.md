@@ -1,6 +1,29 @@
 # switcher
 
-A list of Zellij sessions, windows, projects and apps that floats over everything in Ghostty's quick terminal. Type to filter, press a key to act.
+![The switcher's list of windows, sessions and projects](docs/launch.png)
+
+A list of Zellij sessions, windows, projects and apps that floats over everything in [Ghostty](https://ghostty.org)'s quick terminal. Type to filter, press a key to act. For macOS, written in [Blood](https://blood-lang.org).
+
+It opens in about 35 ms: the median of 26 key presses on one Mac, timed from the key to the window.
+
+This is a personal tool, shared as it is. It needs Ghostty, [Zellij](https://zellij.dev) and [AeroSpace](https://github.com/nikitabobko/AeroSpace), and is used with versions 1.4, 0.46 and 0.20.
+
+## Install
+
+With [Nix](https://nixos.org):
+
+```sh
+nix profile install github:theoryzhenkov/repo.switcher
+```
+
+Then connect it to Ghostty:
+
+1. Save [`examples/start.sh`](examples/start.sh) as `~/.config/ghostty/start.sh`, and set your project folders in it.
+2. Add [`examples/config`](examples/config) to `~/.config/ghostty/config`. It makes every Ghostty window run Zellij, which is how the switcher tells which window shows which session.
+3. Restart Ghostty and allow it under System Settings > Privacy & Security > Accessibility, so the shortcut works from any app.
+4. Press `ctrl+shift+space`.
+
+## Keys
 
 | Key | Action |
 |---|---|
@@ -14,6 +37,15 @@ A list of Zellij sessions, windows, projects and apps that floats over everythin
 
 The query takes fzf's syntax: `'exact`, `^start`, `end$`, `!not`.
 
+## Settings
+
+`start.sh` sets two variables:
+
+| Variable | Meaning |
+|---|---|
+| `SWITCHER_PROJECTS` | Folders to list as projects, with colons between. `*` stands for any name and is the name shown: `~/code/*`, `~/work/*/prj.*`. Without it, no projects are listed |
+| `SWITCHER_DIR` | Where sessions started with `ctrl+n` begin. Without it, your home folder |
+
 Names that start with the query come first, then looser matches.
 
 `~/.config/ghostty/switcher-favorites` holds favourites and aliases. A star makes a favourite, which leads the list in red. Aliases are other names to find something by, and need no star. Changes apply the next time the switcher opens. A name covers every row that has it; put `session`, `window`, `project` or `app` before it to mean only that one.
@@ -26,11 +58,9 @@ Telegram = messenger, chat
 * app Ghostty
 ```
 
-Projects are folders named `prj.*` in `~/local`, or one folder down.
-
 ## How it fits together
 
-Ghostty shows and hides the window, and `config/ghostty/start.sh` in `repo.atlas` starts this program in it. The program keeps running while hidden, so it opens at once. It reads the list again whenever the window appears.
+Ghostty shows and hides the window, and `start.sh` starts this program in it. The program keeps running while hidden, so it opens at once. It reads the list again whenever the window appears.
 
 - `rows`, `matching`, `plan` and `picker` decide everything and touch nothing, so the unit tests cover them.
 - `system` and `aerospace` read from the machine and act on it. AeroSpace's socket protocol isn't public, so the `aerospace` command runs whenever the socket gives no usable answer.

@@ -59,22 +59,52 @@ priv fn names(dir: str) -> Vec<str> needs { std.sys.Fs } {
     [e.name.clone() for e in entries if !e.hidden]
 }
 
-/// `prj.*` directly in `~/local`, or one folder down.
-priv fn projects(home: str) -> Vec<str> needs { std.sys.Fs } {
-    let top: Vec<str> = []
-    let nested: Vec<str> = []
-    let root = "$home/local"
-    for name in names(root) {
-        if name.starts_with("prj.") {
-            top.push("$root/$name")
-        } else {
-            for inner in names("$root/$name") {
-                if inner.starts_with("prj.") { nested.push("$root/$name/$inner") }
+/// `path` with a leading `~` spelled out.
+priv fn expand(path: str, home: str) -> str {
+    if path == "~" || path.starts_with("~/") { "$home${path[1..path.len()]}" } else { path.clone() }
+}
+
+/// Where sessions start that have no folder of their own: `SWITCHER_DIR`, or home.
+pub fn start_dir(home: str) -> str needs { std.sys.Env } {
+    let dir = expand(std.sys.Env.var("SWITCHER_DIR") ?? "", home)
+    if dir.is_empty() { home.clone() } else { dir }
+}
+
+priv fn exists(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+}
+
+/// Folders in `dir`, or links that may lead to one. A dot hides a folder, as in a shell.
+priv fn folders(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => [] }
+    [e.name.clone() for e in entries if (e.kind is .Dir || e.kind is .Symlink) && !e.name.starts_with(".")]
+}
+
+/// The folders that fit `SWITCHER_PROJECTS`: patterns such as `~/code/*`, with colons between.
+priv fn projects(home: str) -> Vec<Project> needs { std.sys.Env, std.sys.Fs } {
+    let found: Vec<Project> = []
+    for pattern in (std.sys.Env.var("SWITCHER_PROJECTS") ?? "").split(":") {
+        let full = expand(pattern.trim(), home)
+        if !full.starts_with("/") { continue }
+        let at: Vec<Project> = [Project { path: "", name: "" }]
+        for part in full.split("/") {
+            if part.is_empty() { continue }
+            let next: Vec<Project> = []
+            for p in at {
+                if !part.contains("*") {
+                    let path = "${p.path}/$part"
+                    if exists(path) { next.push(Project { path, name: part.clone() }) }
+                    continue
+                }
+                for name in folders(if p.path.is_empty() { "/" } else { p.path }) {
+                    if star(part, name) is .Some(short) { next.push(Project { path: "${p.path}/$name", name: short.clone() }) }
+                }
             }
+            at = move next
         }
+        found.append_move(move at)
     }
-    top.append_move(move nested)
-    top
+    found
 }
 
 /// Apps in the usual folders, or one folder down.

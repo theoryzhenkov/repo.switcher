@@ -33,7 +33,7 @@ test "a new session takes the query even when nothing matches" {
     let p = sample()
     typed(mut p, "zz \"q\" $$x")
     assert p.hits.is_empty()
-    assert p.key('n', terminal.MOD_CTRL, 5, "/h") == .Do { act: .OpenSession { name: "zz \"q\" $$x", dir: "/h/local" }, verb: .NewSession }
+    assert p.key('n', terminal.MOD_CTRL, 5, "/h") == .Do { act: .OpenSession { name: "zz \"q\" $$x", dir: "/h" }, verb: .NewSession }
     assert p.key(terminal.KEY_ENTER, 0, 5, "/h") == .Do { act: .Nothing, verb: .Go }
 }
 

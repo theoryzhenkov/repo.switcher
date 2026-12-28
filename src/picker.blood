@@ -79,7 +79,7 @@ priv fn chop_word(query: str) -> str {
 /// Private-use codes are how the decoder names keys that type nothing.
 priv fn is_text(code: u32) -> bool { code >= 32 && code != 127 && (code < 57344 || code > 63743) }
 
-pub fn Picker.key(mut p: Picker, code: u32, mods: u8, page: u64, home: str) -> Want {
+pub fn Picker.key(mut p: Picker, code: u32, mods: u8, page: u64, dir: str) -> Want {
     let step = std.num.max(page, 1).to_i64()
     if mods == terminal.MOD_ALT && code >= '0' && code <= '9' {
         // On the keyboard 0 comes after 9.
@@ -87,7 +87,7 @@ pub fn Picker.key(mut p: Picker, code: u32, mods: u8, page: u64, home: str) -> W
         if at >= p.hits.len() { return .Nothing }
         p.selected = at
         p.rev += 1
-        return .Do { act: plan(.Go, p.current(), p.query, home), verb: .Go }
+        return .Do { act: plan(.Go, p.current(), p.query, dir), verb: .Go }
     }
     if (mods & terminal.MOD_CTRL) != 0 {
         let verb: Option<Verb> = match code {
@@ -96,7 +96,7 @@ pub fn Picker.key(mut p: Picker, code: u32, mods: u8, page: u64, home: str) -> W
             'x' => .Some(.Close),
             _ => .None,
         }
-        if verb is .Some(v) { return .Do { act: plan(v, p.current(), p.query, home), verb: v } }
+        if verb is .Some(v) { return .Do { act: plan(v, p.current(), p.query, dir), verb: v } }
         match code {
             'c' => return .Quit,
             'u' => p.set_query(""),
@@ -110,7 +110,7 @@ pub fn Picker.key(mut p: Picker, code: u32, mods: u8, page: u64, home: str) -> W
     }
     if code == terminal.KEY_ESCAPE { return .Hide }
     if code == terminal.KEY_ENTER {
-        return .Do { act: plan(.Go, p.current(), p.query, home), verb: .Go }
+        return .Do { act: plan(.Go, p.current(), p.query, dir), verb: .Go }
     }
     if code == terminal.KEY_BACKSPACE {
         let shorter = if (mods & terminal.MOD_ALT) != 0 { chop_word(p.query) } else { chop(p.query) }

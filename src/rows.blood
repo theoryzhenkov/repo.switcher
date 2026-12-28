@@ -69,11 +69,11 @@ pub fn titled_session(title: str) -> str {
 }
 
 /// Sessions first, then the windows that show none, then projects without a session, then apps.
-/// `projects` and `apps` are paths, and `home` shortens them.
+/// `apps` are paths, and `home` shortens paths.
 pub fn build_rows(
     windows: [Window],
     sessions: [Session],
-    projects: [str],
+    projects: [Project],
     apps: [str],
     home: str,
 ) -> Vec<Row> {
@@ -101,10 +101,9 @@ pub fn build_rows(
             detail: "${w.workspace}  ${w.title}",
         })
     }
-    for path in projects {
-        let name = project_name(path)
-        if running.contains(name) { continue }
-        rows.push(Row { kind: .Project, id: path.clone(), name, detail: tilde(path, home) })
+    for p in projects {
+        if running.contains(p.name) { continue }
+        rows.push(Row { kind: .Project, id: p.path.clone(), name: p.name.clone(), detail: tilde(p.path, home) })
     }
     for path in apps {
         rows.push(Row { kind: .App, id: path.clone(), name: app_name(path), detail: "" })
@@ -117,9 +116,20 @@ priv fn base_name(path: str) -> str {
     if parts.is_empty() { path.clone() } else { parts[parts.len() - 1].clone() }
 }
 
-pub fn project_name(path: str) -> str {
-    let base = base_name(path)
-    if base.starts_with("prj.") { base[4..base.len()].clone() } else { base }
+/// A folder to start a session in. The session gets its name.
+@derive(Eq, Show)
+pub struct Project { pub path: str, pub name: str }
+
+/// What `*` stands for in `name`, or none if it doesn't fit. A pattern without a star fits only
+/// itself.
+pub fn star(pattern: str, name: str) -> Option<str> {
+    let at = pattern.find("*") ?? pattern.len()
+    if at == pattern.len() { return if pattern == name { .Some(name.clone()) } else { .None } }
+    let before = pattern[0..at]
+    let after = pattern[at + 1..pattern.len()]
+    if name.len() <= before.len() + after.len() { return .None }
+    if !name.starts_with(before) || !name.ends_with(after) { return .None }
+    .Some(name[before.len()..name.len() - after.len()].clone())
 }
 
 pub fn app_name(path: str) -> str {

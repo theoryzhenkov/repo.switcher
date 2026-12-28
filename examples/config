@@ -1,0 +1,9 @@
+# Add to ~/.config/ghostty/config.
+
+# A login, interactive shell, so that `switcher` and `zellij` are on the PATH.
+command = /bin/zsh -lic "exec bash ~/.config/ghostty/start.sh"
+
+keybind = global:ctrl+shift+space=toggle_quick_terminal
+quick-terminal-position = center
+quick-terminal-size = 50%,900px
+quick-terminal-animation-duration = 0

@@ -26,15 +26,16 @@ priv fn open_session(name: str, dir: str) -> Act {
     }
 }
 
-/// `row` is the selected one, if any. `query` names a new session, which starts in `~/local`.
-pub fn plan(verb: Verb, row: Option<view Row>, query: str, home: str) -> Act {
+/// `row` is the selected one, if any. `query` names a new session. `dir` is where sessions start
+/// that have no folder of their own.
+pub fn plan(verb: Verb, row: Option<view Row>, query: str, dir: str) -> Act {
     if verb is .NewSession {
         let name = query.trim()
-        return if name.is_empty() { .Nothing } else { open_session(name, "$home/local") }
+        return if name.is_empty() { .Nothing } else { open_session(name, dir) }
     }
     let .Some(r) = row else { return .Nothing }
     match (verb, r.kind) {
-        (.Go | .BringHere, .Session) if r.id.is_empty() => open_session(r.name, home),
+        (.Go | .BringHere, .Session) if r.id.is_empty() => open_session(r.name, dir),
         (.Go, .Session | .Window) => .Focus { id: r.id.clone() },
         (.Go, .Project) => open_session(r.name, r.id),
         (.Go, .App) => .Launch { path: r.id.clone() },

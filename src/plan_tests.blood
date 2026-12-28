@@ -24,7 +24,7 @@ test "closing never reaches a session without a window, a project or an app" {
 }
 
 test "a new session needs a name that Zellij takes" {
-    assert plan(.NewSession, .None, " my plan ", "/h") == .OpenSession { name: "my plan", dir: "/h/local" }
+    assert plan(.NewSession, .None, " my plan ", "/h") == .OpenSession { name: "my plan", dir: "/h" }
     assert plan(.NewSession, .None, "  ", "/h") == .Nothing
     assert plan(.NewSession, .None, "-x", "/h") is .Refuse { .. }
 }

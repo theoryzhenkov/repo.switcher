@@ -27,7 +27,10 @@ test "a session takes its window, wherever the title is at" {
         window("5", GHOSTTY, "Ghostty", "dx | second window"),
     ]
     let sessions = parse_sessions("dx [Created 1h ago]\nrelay [Created 1h ago]\ninfra [Created 1h ago]\nold [Created 1h ago] (EXITED - x)")
-    let rows = build_rows(windows, sessions, ["/h/local/infra/prj.relay", "/h/local/prj.poe2"], ["/Applications/Zen.app"], "/h")
+    let rows = build_rows(windows, sessions, [
+        Project { path: "/h/local/infra/prj.relay", name: "relay" },
+        Project { path: "/h/local/prj.poe2", name: "poe2" },
+    ], ["/Applications/Zen.app"], "/h")
     let got = ["${r.kind.label()} ${r.id} ${r.name} (${r.detail})" for r in rows]
     assert got == [
         "session 1 dx (open)",
@@ -39,4 +42,14 @@ test "a session takes its window, wherever the title is at" {
         "project /h/local/prj.poe2 poe2 (~/local/prj.poe2)",
         "app /Applications/Zen.app Zen ()",
     ]
+}
+
+test "a star in a project pattern gives the name" {
+    assert star("*", "app") == .Some("app")
+    assert star("prj.*", "prj.relay") == .Some("relay")
+    assert star("*-src", "app-src") == .Some("app")
+    assert star("prj.*", "prj.") == .None
+    assert star("a*a", "a") == .None
+    assert star("infra", "infra") == .Some("infra")
+    assert star("infra", "infras") == .None
 }

@@ -63,6 +63,9 @@ def stub(name, body):
 
 os.makedirs(f"{work}/bin")
 os.makedirs(f"{work}/home/local/infra/prj.atlas")
+os.makedirs(f"{work}/home/code/.hidden")
+os.makedirs(f"{work}/home/code/web")
+open(f"{work}/home/code/notes.txt", "w").close()
 os.makedirs(f"{work}/home/.config/ghostty")
 with open(f"{work}/home/.config/ghostty/switcher-favorites", "w") as f:
     f.write("* TIDAL = music\nCalculator = sums\n")
@@ -94,7 +97,7 @@ threading.Thread(target=calls, daemon=True).start()
 
 pid, tty = pty.fork()
 if pid == 0:
-    os.environ.update(PATH=f"{work}/bin:/usr/bin:/bin", HOME=f"{work}/home", TERM="xterm-ghostty", SWITCHER_AEROSPACE_SOCKET=sock)
+    os.environ.update(PATH=f"{work}/bin:/usr/bin:/bin", HOME=f"{work}/home", TERM="xterm-ghostty", SWITCHER_AEROSPACE_SOCKET=sock, SWITCHER_PROJECTS=f"{work}/none/*:~/local/*/prj.*:~/code/*", SWITCHER_DIR="~/local")
     os.execv(sys.argv[1], [sys.argv[1]])
 fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
 output = []
@@ -165,9 +168,11 @@ step("an alias finds its window", "music", ENTER, [FOCUSED, "aerospace focus --w
 step("a favourite is first", "", ENTER, [FOCUSED, "aerospace focus --window-id 22"])
 step("option and a number", "", b"\x1b1", [FOCUSED, "aerospace focus --window-id 22"])
 step("an alias without a star", "sums", ENTER, ["open /System/Applications/Calculator.app"])
-step("a detached session opens", "sess away", ENTER, [f"new [away] [{home}]"])
-step("a stopped session with spaces opens", "sess a+b", ENTER, [f"new [a + b] [{home}]"])
+step("a detached session opens", "sess away", ENTER, [f"new [away] [{home}/local]"])
+step("a stopped session with spaces opens", "sess a+b", ENTER, [f"new [a + b] [{home}/local]"])
 step("a project opens", "proj atlas", ENTER, [f"new [atlas] [{home}/local/infra/prj.atlas]"])
+step("a folder matched by a star alone opens", "proj web", ENTER, [f"new [web] [{home}/code/web]"])
+step("files and hidden folders are not projects", "proj !atlas !web", ENTER, [])
 step("an app launches", "app calculator", ENTER, ["open /System/Applications/Calculator.app"])
 step("^n takes any name", 'zz "q" $x', CTRL["n"], [f'new [zz "q" $x] [{home}/local]'])
 step("^n refuses a dash", "-x", CTRL["n"], [])
@@ -175,7 +180,7 @@ step("^o brings the window", "tidal", CTRL["o"], ["aerospace list-workspaces --f
 step("^x closes the window", "tidal", CTRL["x"], ["aerospace close --window-id 22"])
 step("^x leaves apps alone", "app calculator", CTRL["x"], [])
 step("nothing matches", "qqqqqq", ENTER, [])
-step("arrows select", "", DOWN + DOWN + DOWN + DOWN + UP + ENTER, [f"new [a + b] [{home}]"])
+step("arrows select", "", DOWN + DOWN + DOWN + DOWN + UP + ENTER, [f"new [a + b] [{home}/local]"])
 
 state["fail"] = True
 press(FOCUS_IN + b"tidal")
