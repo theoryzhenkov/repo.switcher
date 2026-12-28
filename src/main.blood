@@ -7,7 +7,11 @@ namespace switcher
 
 priv fn reload(mut p: Picker, home: str) needs { Machine } {
     p.workspaces = load_workspaces()
-    try { p.set_rows(load(home)?, load_known(home)) } catch { Trouble { why } => p.say(why) }
+    try {
+        let loaded = load(home)?
+        p.set_rows(loaded.rows.clone(), load_known(home))
+        if !loaded.trouble.is_empty() { p.say("No windows. ${loaded.trouble}") }
+    } catch { Trouble { why } => p.say(why) }
 }
 
 priv fn session(mut h: terminal.Host, mut hider: std.sys.IoChild)

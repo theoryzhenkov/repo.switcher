@@ -78,7 +78,7 @@ with open(f"{work}/home/.config/ghostty/switcher-favorites", "w") as f:
 os.mkfifo(f"{work}/calls")
 stub("zellij", "echo 'dx [Created 1h ago] '; echo 'away [Created 1h ago] '; echo 'a + b [Created 1h ago] (EXITED - x)'\n")
 stub("open", f'echo "open $*" > {work}/calls\n')
-stub("aerospace", f'echo "cli $*" > {work}/calls; [ "$2" = --focused ] && echo 11; exit 0\n')
+stub("aerospace", f'[ -e {work}/down ] && {{ echo "versions are incompatible" >&2; exit 1; }}; echo "cli $*" > {work}/calls; [ "$2" = --focused ] && echo 11; exit 0\n')
 stub("osascript", f"""if [ "$1" = -l ]; then [ "$3" = -e ] && [ $# -gt 4 ] && {{ echo "control $5 $6 $7" > {work}/calls; exit; }}; while IFS= read -r line; do echo "${{line:+SHOW }}${{line:-HIDE}}" > {work}/calls; done
 else shift 2; printf 'new'>{work}/m.$$; for a in "$@"; do printf ' [%s]' "$a">>{work}/m.$$; done; echo >>{work}/m.$$; cat {work}/m.$$ > {work}/calls; fi
 """)
@@ -210,6 +210,18 @@ press(ENTER, 0.6)
 with lock:
     got = [e for _, e in log]
 expect("another protocol version falls back to the command", got, ["cli list-windows --focused --format %{window-id}", "cli focus --window-id 22", "cli list-windows --all --format %{window-id}%{tab}%{app-bundle-id}%{tab}%{app-name}%{tab}%{workspace}%{tab}%{window-title}"])
+state["broken"] = False
+press(FOCUS_OUT)
+
+state["broken"] = True
+open(f"{work}/down", "w").close()
+expect("without AeroSpace it says so", b"incompatible" in screen_after(FOCUS_IN, 0.6), True)
+reset()
+press(b"sess dx" + ENTER, 0.5)
+with lock:
+    got = [e for _, e in log]
+expect("and sessions still open", got, [f"new [dx] [{home}/local]"])
+os.remove(f"{work}/down")
 state["broken"] = False
 press(FOCUS_OUT)
 

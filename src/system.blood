@@ -159,19 +159,35 @@ pub fn load_known(home: str) -> Vec<Known> needs { std.sys.Fs } {
     }
 }
 
-/// The list as things are now. Zellij and AeroSpace answer at the same time.
-pub fn load(home: str) -> Vec<Row> needs { Machine } fails { Trouble } {
+/// The list as things are now, and what is missing from it.
+pub struct Loaded { pub rows: Vec<Row>, pub trouble: str }
+
+/// Zellij and AeroSpace answer at the same time. Without AeroSpace the windows are missing, and a
+/// session opens in a new one.
+pub fn load(home: str) -> Loaded needs { Machine } fails { Trouble } {
     let zellij = try {
         std.sys.spawn_io(command(["zellij", "list-sessions", "--no-formatting"]), options(.Null, move .Capture))?
     } catch { std.sys.IoError { .. } => fail Trouble { why: "Can't run zellij" } }
-    let windows = try aerospace(["list-windows", "--all", "--format", WINDOW_FORMAT])
+    let trouble = ""
+    let windows = try { aerospace(["list-windows", "--all", "--format", WINDOW_FORMAT])? } catch {
+        Trouble { why } => {
+            trouble = first_line(why)
+            ""
+        },
+    }
     let project_paths = projects(home)
     let app_paths = apps(home)
     // Zellij exits 1 when there are no sessions, and then prints none to stdout.
     let sessions = try { std.sys.IoChild.close(move zellij)?.stdout } catch {
         std.sys.IoError { .. } => fail Trouble { why: "Can't read Zellij's sessions" },
     }
-    build_rows(parse_windows(windows?), parse_sessions(sessions), project_paths, app_paths, home)
+    Loaded { rows: build_rows(parse_windows(windows), parse_sessions(sessions), project_paths, app_paths, home), trouble }
+}
+
+/// The footer has room for one line.
+priv fn first_line(text: str) -> str {
+    let lines = text.lines()
+    if lines.is_empty() { "" } else { lines[0].clone() }
 }
 
 /// The names of AeroSpace's workspaces, or none if it doesn't answer.
