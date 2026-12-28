@@ -11,6 +11,11 @@ pub struct Picker {
     /// The first hit on screen.
     pub top: u64 = 0,
     pub message: str = "",
+    pub workspaces: Vec<str> = [],
+    /// The actions on screen instead of the list, for the row named `menu_title`. Empty when closed.
+    pub menu: Vec<Choice> = [],
+    priv menu_title: str = "",
+    priv menu_at: u64 = 0,
     /// Goes up with each change, so an unchanged frame isn't sent.
     pub rev: u64 = 0,
     priv lines: Vec<str> = [],
@@ -42,6 +47,7 @@ pub fn Picker.set_rows(mut p: Picker, move rows: Vec<Row>, move known: Vec<Known
 pub fn Picker.set_query(mut p: Picker, move query: str) {
     p.query = move query
     p.message = ""
+    p.menu = []
     p.filter()
 }
 
@@ -79,7 +85,78 @@ priv fn chop_word(query: str) -> str {
 /// Private-use codes are how the decoder names keys that type nothing.
 priv fn is_text(code: u32) -> bool { code >= 32 && code != 127 && (code < 57344 || code > 63743) }
 
+priv fn Picker.open_menu(mut p: Picker) {
+    let title = ""
+    let menu: Vec<Choice> = []
+    if p.current() is .Some(row) {
+        title = row.name.clone()
+        menu = choices(row)
+    }
+    if menu.is_empty() { return p.say("No actions here") }
+    p.menu = move menu
+    p.menu_title = move title
+    p.menu_at = 0
+    p.message = ""
+    p.rev += 1
+}
+
+priv fn Picker.close_menu(mut p: Picker) {
+    p.menu = []
+    p.rev += 1
+}
+
+priv fn Picker.choose(mut p: Picker, at: u64) -> Want {
+    let act = p.menu[at].act.clone()
+    if act is .PickWorkspace { id } {
+        let next = destinations(id, p.workspaces)
+        if next.is_empty() {
+            p.close_menu()
+            p.say("AeroSpace names no workspaces")
+        } else {
+            p.menu = move next
+            p.menu_title = "${p.menu_title} to"
+            p.menu_at = 0
+            p.rev += 1
+        }
+        return .Nothing
+    }
+    p.close_menu()
+    if act is .Control { how: .Restart, name, .. } { p.say("Restarting $name") }
+    .Do { act, verb: .Menu }
+}
+
+priv fn Picker.menu_key(mut p: Picker, code: u32, mods: u8) -> Want {
+    let ctrl = (mods & terminal.MOD_CTRL) != 0
+    if ctrl && code == 'c' { return .Quit }
+    if code == terminal.KEY_ENTER { return p.choose(p.menu_at) }
+    if code == terminal.KEY_ESCAPE || code == terminal.KEY_TAB || code == terminal.KEY_BACKSPACE {
+        p.close_menu()
+    } else if code == terminal.KEY_DOWN || (ctrl && code == 'j') {
+        p.menu_at = std.num.min(p.menu_at + 1, p.menu.len() - 1)
+        p.rev += 1
+    } else if code == terminal.KEY_UP || (ctrl && (code == 'k' || code == 'p')) {
+        p.menu_at = if p.menu_at == 0 { 0 } else { p.menu_at - 1 }
+        p.rev += 1
+    } else if (mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER)) == 0 && is_text(code) {
+        let typed = ""
+        std.text.push_scalar(mut typed, code)
+        let folded = fold(typed)
+        for i in 0..p.menu.len() {
+            let own = ""
+            if p.menu[i].key == 0 { continue }
+            std.text.push_scalar(mut own, p.menu[i].key)
+            if own == folded { return p.choose(i) }
+        }
+    }
+    .Nothing
+}
+
 pub fn Picker.key(mut p: Picker, code: u32, mods: u8, page: u64, dir: str) -> Want {
+    if !p.menu.is_empty() { return p.menu_key(code, mods) }
+    if code == terminal.KEY_TAB && mods == 0 {
+        p.open_menu()
+        return .Nothing
+    }
     let step = std.num.max(page, 1).to_i64()
     if mods == terminal.MOD_ALT && code >= '0' && code <= '9' {
         // On the keyboard 0 comes after 9.
@@ -133,6 +210,7 @@ pub fn Picker.key(mut p: Picker, code: u32, mods: u8, page: u64, dir: str) -> Wa
 
 /// The first line of what was pasted joins the query.
 pub fn Picker.paste(mut p: Picker, text: str) {
+    if !p.menu.is_empty() { return }
     let lines = text.lines()
     if lines.is_empty() { return }
     let query = p.query.clone()
@@ -144,7 +222,8 @@ pub fn Picker.paste(mut p: Picker, text: str) {
 priv const NUMBERED: u64 = 10
 
 priv const PROMPT: str = "› "
-priv const HELP: str = "enter or ⌥number go   ^o bring here   ^x close window   ^n new session as typed"
+priv const HELP: str = "enter or ⌥number go   tab actions   ^n new session as typed"
+priv const MENU_HELP: str = "a letter or enter does it   esc back"
 
 priv fn ink(color: u8, bold: bool) -> terminal.Style {
     let attr = if bold { terminal.ATTR_BOLD } else { terminal.ATTR_NONE }
@@ -163,8 +242,32 @@ priv fn Kind.color(k: Kind) -> u8 {
 /// How many rows of the list fit: all but the prompt, and the footer with a blank line above.
 pub fn list_height(rows: u64) -> u64 { if rows > 3 { rows - 3 } else { 0 } }
 
+priv fn Picker.draw_menu(p: Picker, mut g: terminal.Grid) {
+    let cols = g.cols
+    let after = terminal.put_str(mut g, 0, 0, PROMPT, ink(terminal.ANSI_GREEN, true))
+    let end = terminal.put_str_clipped(mut g, after, 0, cols - std.num.min(cols, after + 1), p.menu_title, terminal.style_full(.Default, .Default, terminal.ATTR_BOLD))
+    terminal.set_cursor(mut g, end, 0, false)
+    let height = list_height(g.rows)
+    if height == 0 { return }
+    let top = if p.menu_at >= height { p.menu_at + 1 - height } else { 0 }
+    for i in top..std.num.min(top + height, p.menu.len()) {
+        let y = 1 + i - top
+        let chosen = i == p.menu_at
+        if chosen { let _ = terminal.put_str(mut g, 0, y, PROMPT, ink(terminal.ANSI_GREEN, true)) }
+        if p.menu[i].key != 0 {
+            let key = ""
+            std.text.push_scalar(mut key, p.menu[i].key)
+            let _ = terminal.put_str_clipped(mut g, 2, y, cols - std.num.min(cols, 2), key, ink(terminal.ANSI_CYAN, true))
+        }
+        let attr = if chosen { terminal.ATTR_BOLD } else { terminal.ATTR_NONE }
+        let _ = terminal.put_str_fit(mut g, 5, y, cols - std.num.min(cols, 5), p.menu[i].label, terminal.style_full(.Default, .Default, attr), .Right)
+    }
+    let _ = terminal.put_str_fit(mut g, 2, g.rows - 1, cols - std.num.min(cols, 2), MENU_HELP, ink(terminal.ANSI_BRIGHT_BLACK, false), .Right)
+}
+
 pub fn Picker.draw(mut p: Picker, mut g: terminal.Grid) {
     terminal.clear(mut g)
+    if !p.menu.is_empty() { return p.draw_menu(mut g) }
     let cols = g.cols
     let after = terminal.put_str(mut g, 0, 0, PROMPT, ink(terminal.ANSI_GREEN, true))
     let cursor = terminal.put_str_clipped(mut g, after, 0, cols - std.num.min(cols, after + 1), p.query, terminal.default_style())

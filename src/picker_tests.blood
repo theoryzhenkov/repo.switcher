@@ -86,6 +86,9 @@ test "any size draws" {
             let u = terminal.Screen.new(look, cols, rows)
             p.draw(mut u.grid)
             assert terminal.verify_invariants(u.grid)
+            let _ = p.key(terminal.KEY_TAB, 0, 5, "/h")
+            p.draw(mut u.grid)
+            assert terminal.verify_invariants(u.grid)
         }
     }
 }
@@ -118,4 +121,32 @@ test "favourites are red, and aliases show" {
     let red = terminal.ansi(terminal.ANSI_RED)
     assert terminal.cell_style(u.grid, 13, 1).fg == red
     assert terminal.cell_style(u.grid, 13, 3).fg != red
+}
+
+test "tab opens the actions, a letter does one, escape goes back" {
+    let p = sample()
+    typed(mut p, "tid")
+    let _ = p.key(terminal.KEY_TAB, 0, 5, "/h")
+    let look = terminal.Look { theme: ui.tokens.Theme.Dark, depth: .C16 }
+    let u = terminal.Screen.new(look, 60, 12)
+    p.draw(mut u.grid)
+    assert shown(u.grid, 0) == "› TIDAL"
+    assert shown(u.grid, 1) == "› m  move to a workspace"
+    assert p.key(terminal.KEY_ESCAPE, 0, 5, "/h") == .Nothing
+    assert p.query == "tid"
+    let _ = p.key(terminal.KEY_TAB, 0, 5, "/h")
+    assert p.key('z', 0, 5, "/h") == .Nothing
+    assert p.key('x', 0, 5, "/h") == .Do { act: .Close { id: "2" }, verb: .Menu }
+    assert p.menu.is_empty()
+}
+
+test "a window moves to the workspace whose letter is pressed" {
+    let p = sample()
+    p.workspaces = ["E", "W"]
+    let _ = p.key(terminal.KEY_TAB, 0, 5, "/h")
+    assert p.key('m', 0, 5, "/h") == .Nothing
+    assert p.key('w', 0, 5, "/h") == .Do { act: .Move { id: "1", workspace: "W" }, verb: .Menu }
+    let _ = p.key(terminal.KEY_TAB, 0, 5, "/h")
+    p.set_query("")
+    assert p.menu.is_empty()
 }

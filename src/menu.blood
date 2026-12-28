@@ -1,0 +1,55 @@
+/// The actions for one row, which tab opens. Each has a letter that runs it at once.
+namespace switcher
+
+@derive(Eq, Show)
+pub struct Choice {
+    /// Zero when only the arrows reach it.
+    pub key: u32,
+    pub label: str,
+    pub act: Act,
+}
+
+/// What can be done with `row`; none for a session without a window.
+pub fn choices(row: Row) -> Vec<Choice> {
+    let all: Vec<Choice> = []
+    let id = row.id
+    if (row.kind is .Window || row.kind is .Session) && !id.is_empty() {
+        all.push(Choice { key: 'm', label: "move to a workspace", act: .PickWorkspace { id: id.clone() } })
+        all.push(Choice { key: 'o', label: "bring here", act: .BringHere { id: id.clone() } })
+        all.push(Choice { key: 'f', label: "fullscreen, or back", act: .Fullscreen { id: id.clone() } })
+        all.push(Choice { key: 't', label: "float, or tile again", act: .Float { id: id.clone() } })
+        all.push(Choice { key: 'x', label: "close the window", act: .Close { id: id.clone() } })
+    }
+    // A session's app is Ghostty, which holds the other sessions too.
+    let app = match row.kind {
+        .Window => row.app.clone(),
+        .App => id.clone(),
+        _ => "",
+    }
+    if !app.is_empty() {
+        let name = row.name
+        all.push(Choice { key: 'q', label: "quit $name", act: .Control { how: .Quit, app: app.clone(), name: name.clone() } })
+        all.push(Choice { key: 'r', label: "restart $name", act: .Control { how: .Restart, app: app.clone(), name: name.clone() } })
+        all.push(Choice { key: 'k', label: "force quit $name, losing unsaved work", act: .Control { how: .Kill, app: app.clone(), name: name.clone() } })
+    }
+    if row.kind is .App || row.kind is .Project {
+        all.push(Choice { key: 's', label: "show in Finder", act: .Reveal { path: id.clone() } })
+    }
+    all
+}
+
+/// The one character that is all of `text`, or zero.
+priv fn only_character(text: str) -> u32 {
+    if text.is_empty() { return 0 }
+    let first = std.text.decode_char(text, 0)
+    if first.len == text.len() { first.c } else { 0 }
+}
+
+/// Where to move window `id`. A workspace named by one character has it as its key.
+pub fn destinations(id: str, workspaces: [str]) -> Vec<Choice> {
+    let all: Vec<Choice> = []
+    for name in workspaces {
+        all.push(Choice { key: only_character(fold(name)), label: name.clone(), act: .Move { id: id.clone(), workspace: name.clone() } })
+    }
+    all
+}

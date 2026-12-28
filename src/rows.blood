@@ -21,7 +21,14 @@ pub fn Kind.label(k: Kind) -> str {
 /// `id` is a window id for sessions and windows, and a path for projects and apps. It is empty
 /// for a session that no window shows.
 @derive(Eq, Show)
-pub struct Row { pub kind: Kind, pub id: str, pub name: str, pub detail: str }
+pub struct Row {
+    pub kind: Kind,
+    pub id: str,
+    pub name: str,
+    pub detail: str,
+    /// The bundle id of a window's app.
+    pub app: str = "",
+}
 
 @derive(Eq, Show)
 pub struct Window { pub id: str, pub bundle: str, pub app: str, pub workspace: str, pub title: str }
@@ -99,6 +106,7 @@ pub fn build_rows(
             id: w.id.clone(),
             name: w.app.clone(),
             detail: "${w.workspace}  ${w.title}",
+            app: w.bundle.clone(),
         })
     }
     for p in projects {

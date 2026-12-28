@@ -5,10 +5,8 @@
 /// time the picker appears, and typing only filters what is already here.
 namespace switcher
 
-/// AeroSpace answers before the closed window is gone.
-priv const CLOSE_SETTLES_NS: u64 = 300_000_000
-
 priv fn reload(mut p: Picker, home: str) needs { Machine } {
+    p.workspaces = load_workspaces()
     try { p.set_rows(load(home)?, load_known(home)) } catch { Trouble { why } => p.say(why) }
 }
 
@@ -63,9 +61,10 @@ priv fn session(mut h: terminal.Host, mut hider: std.sys.IoChild)
                 .Quit => return,
                 .Reload => { reload_at = 1 },
                 .Hide => try { hide(mut hider)? } catch { Trouble { why } => p.say(why) },
-                .Do { act, verb } => {
+                .Do { act, .. } => {
                     try { perform(act, mut hider)? } catch { Trouble { why } => p.say(why) }
-                    if verb is .Close { reload_at = h.now() + CLOSE_SETTLES_NS }
+                    let wait = settles(act)
+                    if wait != 0 { reload_at = h.now() + wait }
                 },
             }
         }

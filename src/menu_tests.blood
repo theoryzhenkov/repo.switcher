@@ -1,0 +1,21 @@
+namespace switcher
+
+priv fn keys(row: Row) -> str {
+    let all = ""
+    for c in choices(row) { std.text.push_scalar(mut all, c.key) }
+    all
+}
+
+test "each kind of row has its own actions" {
+    assert keys(Row { kind: .Window, id: "2", name: "Zen", detail: "", app: "app.zen" }) == "moftxqrk"
+    assert keys(Row { kind: .Session, id: "1", name: "relay", detail: "", app: GHOSTTY }) == "moftx"
+    assert keys(Row { kind: .Session, id: "", name: "relay", detail: "" }) == ""
+    assert keys(Row { kind: .App, id: "/A/Zen.app", name: "Zen", detail: "" }) == "qrks"
+    assert keys(Row { kind: .Project, id: "/p", name: "p", detail: "" }) == "s"
+}
+
+test "workspaces go by their letter, longer names by the arrows" {
+    let all = destinations("2", ["E", "7", "web"])
+    assert [c.key for c in all] == ['e', '7', 0]
+    assert all[0].act == .Move { id: "2", workspace: "E" }
+}

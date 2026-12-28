@@ -37,6 +37,34 @@ on run {session, dir}
 end run
 "#
 
+/// Quits, restarts or kills an app, by bundle id or path. In the background, because an app may
+/// first ask about unsaved work.
+priv const CONTROL: str = r#"
+function run([how, target, name]) {
+  ObjC.import("AppKit")
+  const me = Application.currentApplication()
+  me.includeStandardAdditions = true
+  const say = (text) => me.displayNotification(text, { withTitle: "Switcher" })
+  const id = target.startsWith("/") ? $.NSBundle.bundleWithPath(target).bundleIdentifier.js : target
+  if (!id) return say("Can't tell which app " + name + " is")
+  const found = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(id)
+  const apps = []
+  for (let i = 0; i < found.count; i++) apps.push(found.objectAtIndex(i))
+  if (apps.length === 0 && how !== "restart") return say(name + " isn't running")
+  // The copy that ran, when there are several.
+  const path = apps.length > 0 ? apps[0].bundleURL.path.js : target
+  for (const app of apps) how === "kill" ? app.forceTerminate : app.terminate
+  if (how !== "restart") return
+  for (let i = 0; i < 100 && !apps.every((app) => app.terminated); i++)
+    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1))
+  if (!apps.every((app) => app.terminated)) return say(name + " is still open, so it wasn't restarted")
+  const open = $.NSTask.launchedTaskWithLaunchPathArguments("/usr/bin/open", path.startsWith("/") ? [path] : ["-b", id])
+  open.waitUntilExit
+}
+"#
+
+priv const IN_BACKGROUND: str = r#"nohup osascript -l JavaScript -e "$0" "$@" >/dev/null 2>&1 &"#
+
 priv fn options(stdin: std.sys.StdinMode, move stdout: std.sys.Stream) -> std.sys.SpawnOptions {
     std.sys.SpawnOptions { stdin, stdout, stderr: .Null, own_group: false, reset_sigpipe: true }
 }
@@ -146,6 +174,11 @@ pub fn load(home: str) -> Vec<Row> needs { Machine } fails { Trouble } {
     build_rows(parse_windows(windows?), parse_sessions(sessions), project_paths, app_paths, home)
 }
 
+/// The names of AeroSpace's workspaces, or none if it doesn't answer.
+pub fn load_workspaces() -> Vec<str> needs { Machine } {
+    [name.clone() for name in (aerospace(["list-workspaces", "--all"]) ?? "").lines() if !name.is_empty()]
+}
+
 priv fn run(argv: [str]) needs { std.sys.Process } fails { Trouble } {
     try { let _ = std.sys.Process.run(command(argv))? } catch {
         std.sys.Nonzero { output, .. } => fail Trouble { why: output.stderr.trim() },
@@ -190,6 +223,21 @@ pub fn perform(act: Act, mut hider: std.sys.IoChild) needs { Machine } fails { T
         .Close { id } => { let _ = aerospace(["close", "--window-id", id.clone()])? },
         .OpenSession { name, dir } => run(["osascript", "-e", OPEN_SESSION, name.clone(), dir.clone()])?,
         .Launch { path } => run(["open", path.clone()])?,
+        // The picker turns it into `Move`.
+        .PickWorkspace { .. } => {},
+        .Move { id, workspace } => {
+            let _ = aerospace(["move-node-to-workspace", "--window-id", id.clone(), workspace.clone()])?
+        },
+        .Fullscreen { id } => {
+            let _ = aerospace(["fullscreen", "--window-id", id.clone()])?
+            go_to(id, mut hider)?
+        },
+        .Float { id } => { let _ = aerospace(["layout", "--window-id", id.clone(), "floating", "tiling"])? },
+        .Control { how, app, name } => {
+            let word = match how { .Quit => "quit", .Restart => "restart", .Kill => "kill" }
+            run(["sh", "-c", IN_BACKGROUND, CONTROL, word, app.clone(), name.clone()])?
+        },
+        .Reveal { path } => run(["open", "-R", path.clone()])?,
         .Refuse { why } => fail Trouble { why: why.clone() },
     }
 }

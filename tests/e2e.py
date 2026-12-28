@@ -25,14 +25,14 @@ def note(entry):
 
 def answer(args):
     line = " ".join(args)
-    if not line.startswith("list-windows --all"):
+    if not line.startswith("list-windows --all") and line != "list-workspaces --all":
         note("aerospace " + line)
     if line.startswith("list-windows --all"):
         return 0, state["windows"], ""
     if line.startswith("list-windows --focused"):
         return 0, "11", ""
     if line.startswith("list-workspaces"):
-        return 0, "E", ""
+        return 0, "E\nW" if line.endswith("--all") else "E", ""
     return (1, "", "Invalid window") if state["fail"] else (0, "", "")
 
 
@@ -79,7 +79,7 @@ os.mkfifo(f"{work}/calls")
 stub("zellij", "echo 'dx [Created 1h ago] '; echo 'away [Created 1h ago] '; echo 'a + b [Created 1h ago] (EXITED - x)'\n")
 stub("open", f'echo "open $*" > {work}/calls\n')
 stub("aerospace", f'echo "cli $*" > {work}/calls; [ "$2" = --focused ] && echo 11; exit 0\n')
-stub("osascript", f"""if [ "$1" = -l ]; then while IFS= read -r line; do echo "${{line:+SHOW }}${{line:-HIDE}}" > {work}/calls; done
+stub("osascript", f"""if [ "$1" = -l ]; then [ "$3" = -e ] && [ $# -gt 4 ] && {{ echo "control $5 $6 $7" > {work}/calls; exit; }}; while IFS= read -r line; do echo "${{line:+SHOW }}${{line:-HIDE}}" > {work}/calls; done
 else shift 2; printf 'new'>{work}/m.$$; for a in "$@"; do printf ' [%s]' "$a">>{work}/m.$$; done; echo >>{work}/m.$$; cat {work}/m.$$ > {work}/calls; fi
 """)
 
@@ -185,6 +185,14 @@ step("^n refuses a dash", "-x", CTRL["n"], [])
 step("^o brings the window", "tidal", CTRL["o"], ["aerospace list-workspaces --focused", "aerospace move-node-to-workspace --window-id 22 E", FOCUSED, "aerospace focus --window-id 22"])
 step("^x closes the window", "tidal", CTRL["x"], ["aerospace close --window-id 22"])
 step("^x leaves apps alone", "app calculator", CTRL["x"], [])
+step("tab: move to a workspace", "tidal", b"\tmw", ["aerospace move-node-to-workspace --window-id 22 W"])
+step("tab: fullscreen", "tidal", b"\tf", ["aerospace fullscreen --window-id 22", FOCUSED, "aerospace focus --window-id 22"])
+step("tab: float", "tidal", b"\tt", ["aerospace layout --window-id 22 floating tiling"])
+step("tab: quit a window's app", "win tidal", b"\tq", ["control quit com.tidal.desktop TIDAL"])
+step("tab: restart an app", "app calculator", b"\tr", ["control restart /System/Applications/Calculator.app Calculator"])
+step("tab: arrows and enter", "app calculator", b"\t" + DOWN + DOWN + ENTER, ["control kill /System/Applications/Calculator.app Calculator"])
+step("tab: show a project in Finder", "proj web", b"\ts", [f"open -R {home}/code/web"])
+step("tab: escape does nothing", "tidal", b"\t" + ESC, [])
 step("nothing matches", "qqqqqq", ENTER, [])
 step("arrows select", "", DOWN + DOWN + DOWN + DOWN + UP + ENTER, [f"new [a + b] [{home}/local]"])
 
@@ -246,6 +254,7 @@ latency("enter to focus", ENTER, logged("aerospace focus"), b"tidal")
 press(b"\x1b[?0u")
 step("kitty: typing and enter", "\x1b[116;;116u\x1b[116;1:3u\x1b[105;;105u\x1b[100;;100u", b"\x1b[13u", [FOCUSED, "aerospace focus --window-id 22"])
 step("kitty: option and a number", "", b"\x1b[49;3u", [FOCUSED, "aerospace focus --window-id 22"])
+step("kitty: tab and a letter", "\x1b[116;;116u\x1b[105;;105u\x1b[100;;100u", b"\x1b[9u\x1b[120;;120u", ["aerospace close --window-id 22"])
 step("kitty: ^n", "\x1b[122;;122u", b"\x1b[110;5u", [f"new [z] [{home}/local]"])
 latency("kitty: esc to hide", b"\x1b[27u", logged("HIDE"))
 

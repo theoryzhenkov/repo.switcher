@@ -2,7 +2,10 @@
 namespace switcher
 
 @derive(Copy, Eq, Show)
-pub enum Verb { Go, BringHere, Close, NewSession }
+pub enum Verb { Go, BringHere, Close, NewSession, Menu }
+
+@derive(Copy, Eq, Show)
+pub enum How { Quit, Restart, Kill }
 
 @derive(Eq, Show)
 pub enum Act {
@@ -14,6 +17,14 @@ pub enum Act {
     /// Open a window on the session, creating it in `dir` if it is new.
     OpenSession { name: str, dir: str },
     Launch { path: str },
+    /// Ask where to, then `Move`. The picker does the asking.
+    PickWorkspace { id: str },
+    Move { id: str, workspace: str },
+    Fullscreen { id: str },
+    Float { id: str },
+    /// `app` is a bundle id, or a path.
+    Control { how: How, app: str, name: str },
+    Reveal { path: str },
     Refuse { why: str },
 }
 
@@ -42,5 +53,14 @@ pub fn plan(verb: Verb, row: Option<view Row>, query: str, dir: str) -> Act {
         (.BringHere, .Session | .Window) => .BringHere { id: r.id.clone() },
         (.Close, .Session | .Window) if !r.id.is_empty() => .Close { id: r.id.clone() },
         _ => .Nothing,
+    }
+}
+
+/// How long until the list shows what `act` did, in nanoseconds. Zero when it changes nothing.
+pub fn settles(act: Act) -> u64 {
+    match act {
+        .Close { .. } | .Move { .. } => 300_000_000,
+        .Control { .. } => 1_000_000_000,
+        _ => 0,
     }
 }
