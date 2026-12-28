@@ -37,8 +37,7 @@ on run {session, dir}
 end run
 "#
 
-/// Quits, restarts or kills an app, by bundle id or path. In the background, because an app may
-/// first ask about unsaved work.
+/// Quits, restarts or kills an app, by bundle id or path.
 priv const CONTROL: str = r#"
 function run([how, target, name]) {
   ObjC.import("AppKit")
@@ -63,8 +62,6 @@ function run([how, target, name]) {
 }
 "#
 
-priv const IN_BACKGROUND: str = r#"nohup osascript -l JavaScript -e "$0" "$@" >/dev/null 2>&1 &"#
-
 priv fn options(stdin: std.sys.StdinMode, move stdout: std.sys.Stream) -> std.sys.SpawnOptions {
     std.sys.SpawnOptions { stdin, stdout, stderr: .Null, own_group: false, reset_sigpipe: true }
 }
@@ -77,6 +74,23 @@ priv fn command(argv: [str]) -> std.sys.Command {
 
 pub fn start_hider() -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
     std.sys.spawn_io(command(["osascript", "-l", "JavaScript", "-e", HIDER]), options(.Pipe, move .Null))?
+}
+
+/// Runs CONTROL without waiting, because an app may first ask about unsaved work. In a session of
+/// its own, so it finishes the job when the picker or the terminal closes.
+priv fn control(how: str, app: str, name: str) needs { std.sys.Process } fails { Trouble } {
+    let apart = std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: true, detached: true }
+    let child = try { std.sys.spawn_io(command(["osascript", "-l", "JavaScript", "-e", CONTROL, how.clone(), app.clone(), name.clone()]), apart)? } catch {
+        std.sys.IoError { .. } => fail Trouble { why: "Can't run osascript" },
+    }
+    match child.detach() {
+        .Ok { .. } => {},
+        // Only on Windows.
+        .Err { error } => {
+            let std.sys.IoDetachError { child, .. } = move error
+            child.abort()
+        },
+    }
 }
 
 pub fn home() -> str needs { std.sys.Env } { std.sys.Env.var("HOME") ?? "" }
@@ -251,7 +265,7 @@ pub fn perform(act: Act, mut hider: std.sys.IoChild) needs { Machine } fails { T
         .Float { id } => { let _ = aerospace(["layout", "--window-id", id.clone(), "floating", "tiling"])? },
         .Control { how, app, name } => {
             let word = match how { .Quit => "quit", .Restart => "restart", .Kill => "kill" }
-            run(["sh", "-c", IN_BACKGROUND, CONTROL, word, app.clone(), name.clone()])?
+            control(word, app, name)?
         },
         .Reveal { path } => run(["open", "-R", path.clone()])?,
         .Refuse { why } => fail Trouble { why: why.clone() },
