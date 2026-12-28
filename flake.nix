@@ -39,6 +39,7 @@
             packages = [
               pkgs.just
               pkgs.nixfmt
+              theor-project.inputs.special.packages.${system}.special
             ];
           };
         };
