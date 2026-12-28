@@ -13,3 +13,18 @@ test "replies may grow fields, and half a reply is none" {
     let half = try std.json.decode<Reply>(text[0..20])
     assert half.is_err()
 }
+
+test "a reply counts once all of it is here" {
+    let whole = std.bytes.Bytes.new()
+    whole.push_u32_le(1)
+    whole.push_u32_le(4)
+    whole.push_str("{é}")
+    assert body(whole.view_of()) == .Some("{é}")
+    assert body(whole.view_of()[0..11]) == .None
+    assert body(whole.view_of()[0..6]) == .None
+    let other = std.bytes.Bytes.new()
+    other.push_u32_le(2)
+    other.push_u32_le(2)
+    other.push_str("{}")
+    assert body(other.view_of()) == .None
+}

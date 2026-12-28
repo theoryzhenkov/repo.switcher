@@ -1,10 +1,30 @@
 /// Talks to AeroSpace over the socket its own command uses, which skips starting that command.
 ///
-/// The protocol isn't public yet (https://github.com/nikitabobko/AeroSpace/issues/1513), so
-/// whenever the socket doesn't answer as expected, the command runs instead.
+/// The protocol is AeroSpace's own, public since 0.21:
+/// https://nikitabobko.github.io/AeroSpace/guide#socket-protocol. Whenever the socket doesn't
+/// answer as expected, the command runs instead.
 namespace switcher
 
 priv const REPLY_LIMIT_NS: u64 = 2_000_000_000
+priv const PROTOCOL: u32 = 1
+/// The version and the length, four bytes each, that come before a reply.
+priv const HEAD: u64 = 8
+
+/// The number in four bytes, lowest first.
+priv fn number(bytes: [u8], at: u64) -> u64 {
+    let n = 0u64
+    for i in 0..4u64 { n = n * 256 + bytes[at + 3 - i].to_u64() }
+    n
+}
+
+/// What follows the head, once all of it is here.
+pub fn body(answer: [u8]) -> Option<str> {
+    if answer.len() < HEAD || number(answer, 0) != PROTOCOL.to_u64() { return .None }
+    let end = HEAD + number(answer, 4)
+    if answer.len() < end { return .None }
+    let text = answer[HEAD..end].to_vec().to_str() ?? ""
+    if text.is_empty() { .None } else { .Some(text.clone()) }
+}
 
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")
@@ -37,15 +57,21 @@ priv fn ask_socket(args: [str]) -> Option<Reply> needs { std.sys.Env, std.sys.Fs
     try {
         let fd = std.sys.Unix.connect(socket_path())?
         defer std.sys.Fs.close_quiet(move fd)
-        std.sys.Fs.write_all(fd, std.bytes.of_str(request))?
-        // Replies have no length or end mark: one is whole once it parses.
+        // Our version and the request at once, without waiting for AeroSpace's version.
+        let message = std.bytes.Bytes.new()
+        message.push_u32_le(PROTOCOL)
+        message.push_u32_le(request.len().to_u32())
+        message.push_str(request)
+        std.sys.Fs.write_all(fd, message.view_of())?
         while true {
             let n = std.sys.read_fd_within(fd.borrow().raw_fd(), "aerospace", mut answer, REPLY_LIMIT_NS, false)?
             if n == 0 { return .None }
-            let text = answer.to_str() ?? ""
-            if text.is_empty() { continue }
-            let decoded = try std.json.decode<Reply>(text)
-            if decoded is .Ok(reply) { return .Some(reply.clone()) }
+            // Older versions answer in another format: don't wait for more of it.
+            if answer.len() >= 4 && number(answer.view_of(), 0) != PROTOCOL.to_u64() { return .None }
+            if body(answer.view_of()) is .Some(text) {
+                let decoded = try std.json.decode<Reply>(text)
+                return if decoded is .Ok(reply) { .Some(reply.clone()) } else { .None }
+            }
         }
         .None
     } catch { std.sys.IoError { .. } => .None }

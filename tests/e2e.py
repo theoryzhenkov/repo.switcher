@@ -14,6 +14,7 @@ WINDOWS = "11\tcom.mitchellh.ghostty\tGhostty\tE\tdx | pi\n22\tcom.tidal.desktop
 
 work = tempfile.mkdtemp(prefix="switcher-e2e-")
 log, lock = [], threading.Lock()
+held = []
 state = {"windows": WINDOWS, "fail": False, "broken": False}
 
 
@@ -38,16 +39,21 @@ def answer(args):
 def serve(listener):
     while True:
         conn, _ = listener.accept()
-        data = conn.recv(65536)
-        if not data:
+        with conn.makefile("rb") as reader:
+            head = reader.read(8)
+            if len(head) < 8:
+                continue
+            version, length = struct.unpack("<II", head)
+            request = json.loads(reader.read(length))
+        if state["broken"] or version != 1:
+            # AeroSpace before 0.21 answers without a head, and may not hang up.
+            conn.sendall(b'{"exitCode":1}')
+            held.append(conn)
             continue
-        if state["broken"]:
-            conn.sendall(b"what?")
-            conn.close()
-            continue
-        code, out, err = answer(json.loads(data)["args"])
+        code, out, err = answer(request["args"])
         reply = json.dumps({"exitCode": code, "stdout": out, "stderr": err, "serverVersionAndHash": "x"}).encode()
-        # In two pieces: replies have no frame.
+        reply = struct.pack("<II", 1, len(reply)) + reply
+        # In two pieces, as a socket may.
         conn.sendall(reply[:9])
         time.sleep(0.001)
         conn.sendall(reply[9:])
@@ -195,7 +201,7 @@ reset()
 press(ENTER, 0.6)
 with lock:
     got = [e for _, e in log]
-expect("a strange reply falls back to the command", got, ["cli list-windows --focused --format %{window-id}", "cli focus --window-id 22", "cli list-windows --all --format %{window-id}%{tab}%{app-bundle-id}%{tab}%{app-name}%{tab}%{workspace}%{tab}%{window-title}"])
+expect("another protocol version falls back to the command", got, ["cli list-windows --focused --format %{window-id}", "cli focus --window-id 22", "cli list-windows --all --format %{window-id}%{tab}%{app-bundle-id}%{tab}%{app-name}%{tab}%{workspace}%{tab}%{window-title}"])
 state["broken"] = False
 press(FOCUS_OUT)
 

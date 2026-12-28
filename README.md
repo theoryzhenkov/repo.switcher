@@ -6,7 +6,7 @@ A list of Zellij sessions, windows, projects and apps that floats over everythin
 
 It opens in about 35 ms: the median of 26 key presses on one Mac, timed from the key to the window.
 
-This is a personal tool, shared as it is. It needs Ghostty, [Zellij](https://zellij.dev) and [AeroSpace](https://github.com/nikitabobko/AeroSpace), and is used with versions 1.4, 0.46 and 0.20.
+This is a personal tool, shared as it is. It needs Ghostty, [Zellij](https://zellij.dev) and [AeroSpace](https://github.com/nikitabobko/AeroSpace), and is used with versions 1.4, 0.46 and 0.23. With AeroSpace before 0.21 it works, but answers more slowly.
 
 ## Install
 
@@ -63,7 +63,7 @@ Telegram = messenger, chat
 Ghostty shows and hides the window, and `start.sh` starts this program in it. The program keeps running while hidden, so it opens at once. It reads the list again whenever the window appears.
 
 - `rows`, `matching`, `plan` and `picker` decide everything and touch nothing, so the unit tests cover them.
-- `system` and `aerospace` read from the machine and act on it. AeroSpace's socket protocol isn't public, so the `aerospace` command runs whenever the socket gives no usable answer.
+- `system` and `aerospace` read from the machine and act on it. They ask AeroSpace over its socket, which is quicker than its command, and run the `aerospace` command whenever the socket gives no usable answer.
 - `main` is the loop between them and the terminal.
 
 ## Work on it
